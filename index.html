@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light only" />
   <meta name="theme-color" content="#0F5132" />
-  <title>MyGolf Tracker — 홈 화면 미리보기</title>
+  <title>MyGolf Tracker V2</title>
   <style>
     :root {
       --bg-app: #f3f6f4;
@@ -60,35 +60,50 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     .app-title {
       margin: 0;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       letter-spacing: -0.2px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      white-space: nowrap;
     }
 
-    .network-badge {
+    .sync-badge {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.28);
       font-size: 11px;
       font-weight: 600;
-      padding: 4px 9px;
+      padding: 5px 10px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.16);
       color: #ffffff;
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
     }
 
-    .network-dot {
+    .sync-badge:active {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .sync-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background-color: #6ef2a5;
+      flex-shrink: 0;
+    }
+
+    .sync-dot.login {
+      background-color: #ffd166;
     }
 
     .app-main {
@@ -105,7 +120,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 16px 14px;
+      padding: 16px 10px;
       display: grid;
       grid-template-columns: 1fr 1px 1fr;
       align-items: center;
@@ -117,14 +132,15 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       min-width: 0;
-      padding: 0 8px;
+      padding: 0 6px;
+      text-align: center;
     }
 
     .summary-divider {
       width: 1px;
-      height: 36px;
+      height: 44px;
       background-color: var(--border);
     }
 
@@ -135,11 +151,12 @@
     }
 
     .summary-value {
-      font-size: 24px;
+      font-size: 18px;
       font-weight: 800;
       color: var(--primary);
-      letter-spacing: -0.5px;
-      line-height: 1.2;
+      letter-spacing: -0.4px;
+      line-height: 1.25;
+      white-space: nowrap;
     }
 
     .summary-sub {
@@ -247,7 +264,7 @@
     }
 
     .tile-desc {
-      font-size: 11.5px;
+      font-size: 11px;
       color: var(--text-sub);
       line-height: 1.3;
       white-space: nowrap;
@@ -399,24 +416,24 @@
 <body>
   <div class="phone-frame">
     <header class="app-header">
-      <h1 class="app-title">⛳ MyGolf Tracker</h1>
-      <span class="network-badge" id="network-status">
-        <span class="network-dot"></span>
-        <span>오프라인 준비</span>
-      </span>
+      <h1 class="app-title">⛳ MyGolf Tracker V2</h1>
+      <button type="button" class="sync-badge" id="sync-status-btn" data-tab="sync">
+        <span class="sync-dot login" id="sync-dot"></span>
+        <span id="sync-text">구글 로그인</span>
+      </button>
     </header>
 
     <main class="app-main" id="app-content">
       <section class="summary-bar" aria-label="내 요약 정보">
         <div class="summary-item">
-          <span class="summary-label">핸디캡 인덱스</span>
-          <span class="summary-value" id="summary-handicap">-</span>
-          <span class="summary-sub" id="summary-handicap-sub">기록 없음</span>
+          <span class="summary-label">핸디캡 / 인덱스</span>
+          <span class="summary-value" id="summary-overall">-</span>
+          <span class="summary-sub" id="summary-overall-sub">전체 라운드 기준</span>
         </div>
         <div class="summary-divider" role="presentation"></div>
         <div class="summary-item">
           <span class="summary-label">최근 라운드</span>
-          <span class="summary-value" id="summary-recent-score">-</span>
+          <span class="summary-value" id="summary-recent">-</span>
           <span class="summary-sub" id="summary-recent-sub">완료 라운드 없음</span>
         </div>
       </section>
@@ -449,7 +466,7 @@
           </div>
           <div class="tile-text">
             <span class="tile-title">통계 · 핸디캡</span>
-            <span class="tile-desc">추세 · 샷 분석</span>
+            <span class="tile-desc">추세 · 샷분석 (동반자 포함)</span>
           </div>
         </button>
 
@@ -491,7 +508,7 @@
         </div>
         <div class="preview-btn-row">
           <button type="button" class="preview-btn active" data-state="empty">초기 상태 (-)</button>
-          <button type="button" class="preview-btn" data-state="withData">기록 있음</button>
+          <button type="button" class="preview-btn" data-state="withData">기록 · 동기화 가능</button>
           <button type="button" class="preview-btn" data-state="inProgress">라운드 진행중</button>
         </div>
       </aside>
@@ -526,23 +543,29 @@
   <script>
     const MOCK_STATES = {
       empty: {
-        handicap: '-',
-        handicapSub: '기록 없음',
-        recentScore: '-',
+        syncReady: false,
+        syncLabel: '구글 로그인',
+        overallValue: '-',
+        overallSub: '전체 라운드 기록 없음',
+        recentValue: '-',
         recentSub: '완료 라운드 없음',
         activeRound: null
       },
       withData: {
-        handicap: '22.4',
-        handicapSub: '최근 20라운드 기준',
-        recentScore: '94',
+        syncReady: true,
+        syncLabel: '동기화 가능',
+        overallValue: '96(24) / 22.4',
+        overallSub: '전체 라운드 기준',
+        recentValue: '94(22) / 21.8',
         recentSub: 'Cely · 18홀',
         activeRound: null
       },
       inProgress: {
-        handicap: '22.4',
-        handicapSub: '최근 20라운드 기준',
-        recentScore: '94',
+        syncReady: true,
+        syncLabel: '동기화 가능',
+        overallValue: '96(24) / 22.4',
+        overallSub: '전체 라운드 기준',
+        recentValue: '94(22) / 21.8',
         recentSub: 'Cely · 18홀',
         activeRound: {
           round_id: 'r_sample_01',
@@ -589,9 +612,14 @@
     }
 
     function renderHome(state) {
-      document.getElementById('summary-handicap').textContent = state.handicap ?? '-';
-      document.getElementById('summary-handicap-sub').textContent = state.handicapSub ?? '';
-      document.getElementById('summary-recent-score').textContent = state.recentScore ?? '-';
+      const syncDot = document.getElementById('sync-dot');
+      const syncText = document.getElementById('sync-text');
+      syncText.textContent = state.syncLabel || '구글 로그인';
+      syncDot.classList.toggle('login', !state.syncReady);
+
+      document.getElementById('summary-overall').textContent = state.overallValue ?? '-';
+      document.getElementById('summary-overall-sub').textContent = state.overallSub ?? '전체 라운드 기준';
+      document.getElementById('summary-recent').textContent = state.recentValue ?? '-';
       document.getElementById('summary-recent-sub').textContent = state.recentSub ?? '';
 
       const titleEl = document.getElementById('tile-round-title');
@@ -625,6 +653,8 @@
       syncBottomNavActive(tabKey);
       showToast(`이동 테스트: ${TAB_LABELS[tabKey] || tabKey}`);
     }
+
+    document.getElementById('sync-status-btn').addEventListener('click', () => switchTab('sync'));
 
     document.querySelectorAll('.tile-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
