@@ -21,6 +21,7 @@
       --shadow-md: 0 6px 18px rgba(15, 81, 50, 0.14);
       --radius-lg: 18px;
       --radius-md: 14px;
+      --nav-height: 68px;
     }
 
     * {
@@ -37,7 +38,6 @@
       touch-action: manipulation;
     }
 
-    /* 데스크톱에서는 모바일 앱처럼 중앙 정렬 */
     .phone-frame {
       max-width: 430px;
       min-height: 100vh;
@@ -50,7 +50,6 @@
       overflow-x: clip;
     }
 
-    /* 상단 앱 헤더 */
     .app-header {
       position: sticky;
       top: 0;
@@ -92,17 +91,16 @@
       background-color: #6ef2a5;
     }
 
-    /* 메인 콘텐츠 */
     .app-main {
       flex: 1;
       padding: 16px;
+      padding-bottom: calc(20px + var(--nav-height) + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       gap: 16px;
       overflow-x: clip;
     }
 
-    /* 상단 고정 요약 바 */
     .summary-bar {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -153,7 +151,6 @@
       max-width: 100%;
     }
 
-    /* 2x3 타일 그리드 */
     .tile-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -186,7 +183,6 @@
       border-color: #b7cfc2;
     }
 
-    /* 1행 좌 강조 타일 (라운드 시작 / 이어하기) */
     .tile-btn.primary {
       background: linear-gradient(145deg, #13633e 0%, #0f5132 100%);
       border-color: var(--primary-dark);
@@ -263,7 +259,6 @@
       color: rgba(255, 255, 255, 0.82);
     }
 
-    /* 미리보기용 상태 토글 카드 (실제 앱에서는 제거 가능) */
     .preview-controls {
       margin-top: auto;
       background: #eaf0ec;
@@ -307,11 +302,77 @@
       border-color: var(--primary);
     }
 
-    /* 토스트 */
+    .bottom-nav {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 430px;
+      min-height: var(--nav-height);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 16px rgba(15, 81, 50, 0.06);
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: center;
+      z-index: 30;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      padding: 6px 2px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      min-width: 0;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .nav-btn:active {
+      background: var(--primary-soft);
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .nav-icon {
+      font-size: 20px;
+      line-height: 1.1;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .nav-btn.active .nav-label {
+      font-weight: 700;
+    }
+
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(20px + env(safe-area-inset-bottom));
+      bottom: calc(var(--nav-height) + 14px + env(safe-area-inset-bottom));
       transform: translateX(-50%) translateY(20px);
       background: rgba(24, 34, 29, 0.92);
       color: #ffffff;
@@ -337,7 +398,6 @@
 </head>
 <body>
   <div class="phone-frame">
-    <!-- 상단 헤더 -->
     <header class="app-header">
       <h1 class="app-title">⛳ MyGolf Tracker</h1>
       <span class="network-badge" id="network-status">
@@ -346,9 +406,7 @@
       </span>
     </header>
 
-    <!-- 홈 메인 영역 -->
     <main class="app-main" id="app-content">
-      <!-- 고정 상단 요약 바 -->
       <section class="summary-bar" aria-label="내 요약 정보">
         <div class="summary-item">
           <span class="summary-label">핸디캡 인덱스</span>
@@ -363,9 +421,7 @@
         </div>
       </section>
 
-      <!-- 2x3 타일 메뉴 -->
       <section class="tile-grid" aria-label="주요 메뉴">
-        <!-- 1행 좌 (강조): 라운드 시작 / 이어하기 -->
         <button type="button" class="tile-btn primary" data-tab="round" id="tile-round">
           <div class="tile-top">
             <div class="tile-icon" id="tile-round-icon">▶</div>
@@ -377,7 +433,6 @@
           </div>
         </button>
 
-        <!-- 1행 우: 라운드 기록 -->
         <button type="button" class="tile-btn" data-tab="records">
           <div class="tile-top">
             <div class="tile-icon">📋</div>
@@ -388,7 +443,6 @@
           </div>
         </button>
 
-        <!-- 2행 좌: 통계 · 핸디캡 -->
         <button type="button" class="tile-btn" data-tab="stats">
           <div class="tile-top">
             <div class="tile-icon">📊</div>
@@ -399,7 +453,6 @@
           </div>
         </button>
 
-        <!-- 2행 우: 골프장 관리 -->
         <button type="button" class="tile-btn" data-tab="courses">
           <div class="tile-top">
             <div class="tile-icon">⛳</div>
@@ -410,7 +463,6 @@
           </div>
         </button>
 
-        <!-- 3행 좌: 동반자 · 내 가방 -->
         <button type="button" class="tile-btn" data-tab="bag">
           <div class="tile-top">
             <div class="tile-icon">🎒</div>
@@ -421,7 +473,6 @@
           </div>
         </button>
 
-        <!-- 3행 우: 설정 -->
         <button type="button" class="tile-btn" data-tab="settings">
           <div class="tile-top">
             <div class="tile-icon">⚙️</div>
@@ -433,7 +484,6 @@
         </button>
       </section>
 
-      <!-- 미리보기 전용 상태 전환 패널 -->
       <aside class="preview-controls" aria-label="미리보기 상태 테스트">
         <div class="preview-controls-title">
           <span>미리보기 상태 테스트</span>
@@ -446,12 +496,34 @@
         </div>
       </aside>
     </main>
+
+    <nav class="bottom-nav" aria-label="하단 탭 메뉴">
+      <button type="button" class="nav-btn active" data-tab="home" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">🏠</span>
+        <span class="nav-label">홈</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="round">
+        <span class="nav-icon" aria-hidden="true">🏌️</span>
+        <span class="nav-label">스코어카드</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="courses">
+        <span class="nav-icon" aria-hidden="true">🚩</span>
+        <span class="nav-label">구장/동반자</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="stats">
+        <span class="nav-icon" aria-hidden="true">📊</span>
+        <span class="nav-label">통계</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="sync">
+        <span class="nav-icon" aria-hidden="true">☁️</span>
+        <span class="nav-label">드라이브</span>
+      </button>
+    </nav>
   </div>
 
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script>
-    // 상태 스텁 (추후 db.js getHomeSummary() 연결 지점)
     const MOCK_STATES = {
       empty: {
         handicap: '-',
@@ -481,6 +553,40 @@
         }
       }
     };
+
+    const TAB_LABELS = {
+      home: '홈 (home)',
+      round: '스코어카드 / 라운드 (round)',
+      records: '라운드 기록 (records)',
+      stats: '통계 · 핸디캡 (stats)',
+      courses: '구장/동반자 · 골프장 관리 (courses)',
+      bag: '동반자 · 내 가방 (bag)',
+      settings: '설정 (settings)',
+      sync: '드라이브 동기화 (sync)'
+    };
+
+    function syncBottomNavActive(tabKey) {
+      const navMap = {
+        home: 'home',
+        round: 'round',
+        records: 'round',
+        courses: 'courses',
+        bag: 'courses',
+        stats: 'stats',
+        settings: 'sync',
+        sync: 'sync'
+      };
+      const targetNav = navMap[tabKey] || 'home';
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === targetNav;
+        btn.classList.toggle('active', isActive);
+        if (isActive) {
+          btn.setAttribute('aria-current', 'page');
+        } else {
+          btn.removeAttribute('aria-current');
+        }
+      });
+    }
 
     function renderHome(state) {
       document.getElementById('summary-handicap').textContent = state.handicap ?? '-';
@@ -516,18 +622,15 @@
     }
 
     function switchTab(tabKey) {
-      const labels = {
-        round: '라운드 (round)',
-        records: '라운드 기록 (records)',
-        stats: '통계 · 핸디캡 (stats)',
-        courses: '골프장 관리 (courses)',
-        bag: '동반자 · 내 가방 (bag)',
-        settings: '설정 (settings)'
-      };
-      showToast(`이동 테스트: ${labels[tabKey] || tabKey}`);
+      syncBottomNavActive(tabKey);
+      showToast(`이동 테스트: ${TAB_LABELS[tabKey] || tabKey}`);
     }
 
     document.querySelectorAll('.tile-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
@@ -539,8 +642,8 @@
       });
     });
 
-    // 초기 렌더링
     renderHome(MOCK_STATES.empty);
+    syncBottomNavActive('home');
   </script>
 </body>
 </html>
