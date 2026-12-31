@@ -672,36 +672,27 @@ function renderCourseFormHtml(form) {
       <div class="card">
         <h3>기본 정보 & 입력자</h3>
         <div class="grid-2">
-          <label>골프장 이름
-            <input id="f-club-name" type="text" value="${escapeAttr(form.club_name)}" placeholder="골프장 이름" required />
-          </label>
-          <label>코스 이름
+          <input id="f-club-name" type="text" value="${escapeAttr(form.club_name)}" placeholder="골프장 이름" aria-label="골프장 이름" required />
+          <div>
             <input
               id="f-course-name"
               type="text"
               list="existing-course-names"
               value="${escapeAttr(form.course_name)}"
               placeholder="${clubHasValue ? '코스 선택 또는 이름 입력' : '골프장 이름 입력 후 가능'}"
+              aria-label="코스 이름"
               ${clubHasValue ? '' : 'disabled'}
             />
             <datalist id="existing-course-names">${courseDatalist}</datalist>
-          </label>
-          <div class="readonly-field">
-            <span class="field-label">입력자</span>
-            <div class="readonly-value">${escapeHtml(form.created_by || USER_PROFILE.name)}</div>
           </div>
-          <label>지역
-            <input id="f-region" type="text" value="${escapeAttr(form.region)}" placeholder="코스 입력 시 자동" />
-          </label>
-          <label>홀수
-            <select id="f-hole-count">
-              <option value="18" ${form.hole_count === 18 ? 'selected' : ''}>18홀</option>
-              <option value="9" ${form.hole_count === 9 ? 'selected' : ''}>9홀</option>
-            </select>
-          </label>
-          <label>코스 Par
-            <input id="f-par-total" type="number" value="${escapeAttr(form.par_total)}" placeholder="코스 Par : 72" />
-          </label>
+        </div>
+        <div class="grid-3">
+          <select id="f-hole-count" aria-label="홀수">
+            <option value="18" ${form.hole_count === 18 ? 'selected' : ''}>18홀</option>
+            <option value="9" ${form.hole_count === 9 ? 'selected' : ''}>9홀</option>
+          </select>
+          <input id="f-par-total" type="number" value="${escapeAttr(form.par_total)}" placeholder="코스 Par : 72" aria-label="코스 Par" />
+          <input id="f-region" type="text" value="${escapeAttr(form.region)}" placeholder="지역 (자동)" aria-label="지역" />
         </div>
 
         <button id="btn-ai-scorecard" type="button" class="btn-ai-scorecard">

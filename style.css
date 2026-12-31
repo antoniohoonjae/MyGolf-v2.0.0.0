@@ -259,3 +259,14 @@ input:disabled { background: #f1f5f3; color: #94a3b8; cursor: not-allowed; }
   z-index: 50;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: 76px 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.grid-2 input, .grid-2 select, .grid-3 input, .grid-3 select {
+  width: 100%;
+  min-width: 0;
+}
