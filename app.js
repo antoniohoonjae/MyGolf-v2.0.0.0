@@ -8,6 +8,20 @@ import {
   importCourseShareJSON
 } from './db.js';
 
+const USER_PROFILE = {
+  name: '이훈제',
+  defaultTeeCode: null // 내 정보에 티박스가 없으면 선택 없이 시작 (예: 3이면 Jaune 선택)
+};
+
+const REGION_HINTS = [
+  { keywords: ['cely', 'fontainebleau', 'saint-germain', 'joyenval', 'saint-nom', 'ozoir', 'bussy', 'ableiges', 'maisons-laffitte', 'paris', 'versailles', 'saint-quentin', 'gif'], region: 'Île-de-France' },
+  { keywords: ['chantilly', 'morfontaine', 'apremont', 'compiegne'], region: 'Hauts-de-France' },
+  { keywords: ['deauville', 'etretat', 'omaha', 'barriere'], region: 'Normandie' },
+  { keywords: ['evian', 'divonne', 'aix-les-bains', 'chamonix', 'alpe'], region: 'Auvergne-Rhône-Alpes' },
+  { keywords: ['biarritz', 'hossegor', 'bordeaux', 'medoc', 'cognac'], region: 'Nouvelle-Aquitaine' },
+  { keywords: ['cannes', 'mougins', 'terre blanche', 'valescure', 'nice'], region: "Provence-Alpes-Côte d'Azur" }
+];
+
 const MOCK_STATES = {
   empty: {
     syncReady: false,
@@ -63,6 +77,7 @@ const state = {
   courses: [],
   editingCourseUid: null,
   form: null,
+  regionAutoFilled: false,
   toastTimer: null
 };
 
@@ -72,10 +87,10 @@ function createEmptyForm(holeCount = 18) {
   const segments =
     holeCount === 18
       ? [
-          { segment_uid: seg1, name: 'Aller', order: 1, par_total: 36, tee_ratings_map: {} },
-          { segment_uid: seg2, name: 'Retour', order: 2, par_total: 36, tee_ratings_map: {} }
+          { segment_uid: seg1, name: 'Aller', order: 1, par_total: '', tee_ratings_map: {} },
+          { segment_uid: seg2, name: 'Retour', order: 2, par_total: '', tee_ratings_map: {} }
         ]
-      : [{ segment_uid: seg1, name: 'Aller', order: 1, par_total: 36, tee_ratings_map: {} }];
+      : [{ segment_uid: seg1, name: 'Aller', order: 1, par_total: '', tee_ratings_map: {} }];
 
   const holes = [];
   for (let i = 1; i <= holeCount; i++) {
@@ -87,18 +102,20 @@ function createEmptyForm(holeCount = 18) {
     });
   }
 
+  const initialTees = USER_PROFILE.defaultTeeCode ? [Number(USER_PROFILE.defaultTeeCode)] : [];
+
   return {
     club_uid: null,
     club_name: '',
     country: 'FR',
     region: '',
     address: '',
-    created_by: '',
+    created_by: USER_PROFILE.name,
     course_uid: null,
-    course_name: 'Main Course',
+    course_name: '',
     hole_count: holeCount,
-    par_total: holeCount === 18 ? 72 : 36,
-    selected_tees: [3],
+    par_total: '',
+    selected_tees: initialTees,
     tee_ratings_18: {},
     segments,
     holes
@@ -168,19 +185,17 @@ function bundleToForm(item) {
     );
   }
 
-  if (selectedTees.size === 0) selectedTees.add(3);
-
   return {
     club_uid: club?.club_uid || null,
     club_name: club?.name || '',
     country: club?.country || 'FR',
     region: club?.region || '',
     address: club?.address || '',
-    created_by: course.created_by || club?.created_by || '',
+    created_by: course.created_by || club?.created_by || USER_PROFILE.name,
     course_uid: course.course_uid,
-    course_name: course.name || 'Main Course',
+    course_name: course.name || '',
     hole_count: course.hole_count || 18,
-    par_total: course.par_total || 72,
+    par_total: course.par_total ?? '',
     selected_tees: Array.from(selectedTees).sort((a, b) => a - b),
     tee_ratings_18: teeRatings18,
     segments,
@@ -395,7 +410,7 @@ function renderCourseListHtml(items) {
     .map(({ club, course }) => {
       const segNames = (course.segments || []).map((s) => escapeHtml(s.name)).join(' / ');
       const teeSummary = (course.tee_ratings_18 || [])
-        .map((t) => `${getTeeLabel(t.tee_code)} ${t.distance_m ?? '-'}m`)
+        .map((t) => `${getTeeLabel(t.tee_code, 'fr')} ${t.distance_m ?? '-'}m`)
         .join(' · ');
 
       return `
@@ -403,13 +418,13 @@ function renderCourseListHtml(items) {
           <div class="course-card-head">
             <div>
               <h3 class="course-title">${escapeHtml(club?.name || '구장명 없음')}</h3>
-              <p class="course-sub">${escapeHtml(course.name)} · ${course.hole_count}홀 · Par ${course.par_total}</p>
+              <p class="course-sub">${escapeHtml(course.name)} · ${course.hole_count}홀 · Par ${course.par_total ?? '-'}</p>
             </div>
             <span class="badge">${escapeHtml(course.source_type || 'local')}</span>
           </div>
           ${segNames ? `<p class="course-meta">세그먼트: ${segNames}</p>` : ''}
           ${teeSummary ? `<p class="course-meta">총거리: ${escapeHtml(teeSummary)}</p>` : ''}
-          <p class="course-meta">입력자: ${escapeHtml(course.created_by || '-')} · 수정: ${escapeHtml(course.updated_by || '-')}</p>
+          <p class="course-meta">입력자: ${escapeHtml(course.created_by || USER_PROFILE.name)} · 수정: ${escapeHtml(course.updated_by || '-')}</p>
           <div class="course-card-actions">
             <button type="button" class="btn-secondary" data-action="edit">수정</button>
             <button type="button" class="btn-secondary" data-action="export">공유 JSON</button>
@@ -465,6 +480,7 @@ function bindCourseListEvents(mainEl) {
   mainEl.querySelector('#btn-open-add-course')?.addEventListener('click', () => {
     state.editingCourseUid = null;
     state.form = createEmptyForm(18);
+    state.regionAutoFilled = false;
     state.courseView = 'form';
     renderActiveTab();
   });
@@ -474,7 +490,7 @@ function bindCourseListEvents(mainEl) {
     if (!file) return;
     try {
       const json = JSON.parse(await file.text());
-      await importCourseShareJSON(json, 'imported_user');
+      await importCourseShareJSON(json, USER_PROFILE.name);
       await refreshCourses();
       renderActiveTab();
       showToast('공유 구장 JSON을 가져왔습니다.');
@@ -490,6 +506,7 @@ function bindCourseListEvents(mainEl) {
       if (!found) return;
       state.editingCourseUid = courseUid;
       state.form = bundleToForm(found);
+      state.regionAutoFilled = Boolean(state.form.region);
       state.courseView = 'form';
       renderActiveTab();
     });
@@ -516,90 +533,117 @@ function bindCourseListEvents(mainEl) {
   });
 }
 
+function getExistingCoursesForClub(clubName) {
+  const key = clubName.trim().toLowerCase();
+  if (!key) return [];
+  return state.courses
+    .filter((x) => (x.club?.name || '').trim().toLowerCase() === key)
+    .map((x) => x.course?.name)
+    .filter(Boolean);
+}
+
+function inferRegionFromText(clubName, courseName) {
+  const q = `${clubName} ${courseName}`.toLowerCase();
+  const matched = state.courses.find((x) => {
+    const cName = (x.club?.name || '').toLowerCase();
+    return cName && q.includes(cName) && x.club?.region;
+  });
+  if (matched?.club?.region) return matched.club.region;
+
+  for (const hint of REGION_HINTS) {
+    if (hint.keywords.some((k) => q.includes(k))) return hint.region;
+  }
+  return '';
+}
+
 function renderCourseFormHtml(form) {
+  const clubHasValue = form.club_name.trim().length > 0;
+  const existingCourseNames = getExistingCoursesForClub(form.club_name);
+
   const teeChecks = TEE_ORDER.map((code) => {
     const checked = form.selected_tees.includes(code) ? 'checked' : '';
     return `
       <label class="tee-chip">
         <input type="checkbox" name="tee_code" value="${code}" ${checked} />
-        <span>${getTeeLabel(code)}</span>
+        <span>${getTeeLabel(code, 'fr')}</span>
       </label>
     `;
   }).join('');
 
-  const teeRatings18Rows = form.selected_tees
-    .map((code) => {
-      const r = form.tee_ratings_18[code] || { cr: '', sr: '', distance_m: '' };
-      return `
-        <tr>
-          <td><strong>${getTeeLabel(code)}</strong></td>
-          <td><input type="number" step="0.1" data-r18-tee="${code}" data-field="cr" value="${escapeAttr(r.cr)}" placeholder="72.0" /></td>
-          <td><input type="number" step="1" data-r18-tee="${code}" data-field="sr" value="${escapeAttr(r.sr)}" placeholder="125" /></td>
-          <td><input type="number" step="1" data-r18-tee="${code}" data-field="distance_m" value="${escapeAttr(r.distance_m)}" placeholder="총거리(m)" /></td>
-        </tr>
-      `;
-    })
-    .join('');
-
-  const segmentInputs = form.segments
-    .map((seg, idx) => {
-      const teeRows = form.selected_tees
+  const teeRatings18Rows = form.selected_tees.length
+    ? form.selected_tees
         .map((code) => {
-          const tr = (seg.tee_ratings_map || {})[code] || { cr: '', sr: '', distance_m: '' };
+          const r = form.tee_ratings_18[code] || { cr: '', sr: '', distance_m: '' };
           return `
-            <div class="seg-tee-row">
-              <span class="seg-tee-label">${getTeeLabel(code)}</span>
-              <input type="number" step="0.1" data-seg-idx="${idx}" data-tee="${code}" data-field="cr" value="${escapeAttr(tr.cr)}" placeholder="CR" />
-              <input type="number" step="1" data-seg-idx="${idx}" data-tee="${code}" data-field="sr" value="${escapeAttr(tr.sr)}" placeholder="SR" />
-              <input type="number" step="1" data-seg-idx="${idx}" data-tee="${code}" data-field="distance_m" value="${escapeAttr(tr.distance_m)}" placeholder="m" />
-            </div>
+            <tr>
+              <td><strong>${getTeeLabel(code, 'fr')}</strong></td>
+              <td><input type="number" step="0.1" data-r18-tee="${code}" data-field="cr" value="${escapeAttr(r.cr)}" placeholder="72.0" /></td>
+              <td><input type="number" step="1" data-r18-tee="${code}" data-field="sr" value="${escapeAttr(r.sr)}" placeholder="125" /></td>
+              <td><input type="number" step="1" data-r18-tee="${code}" data-field="distance_m" value="${escapeAttr(r.distance_m)}" placeholder="총거리(m)" /></td>
+            </tr>
           `;
         })
-        .join('');
+        .join('')
+    : '<tr><td colspan="4" class="empty-cell">위에서 티박스를 선택하면 CR / SR / 총거리를 입력할 수 있습니다.</td></tr>';
 
-      return `
-        <div class="segment-box">
-          <div class="segment-head">
-            <label>세그먼트 ${idx + 1} 이름
-              <input type="text" data-seg-idx="${idx}" data-seg-field="name" value="${escapeAttr(seg.name)}" placeholder="Aller / Retour" />
-            </label>
-            <label>순서
-              <input type="number" min="1" max="2" data-seg-idx="${idx}" data-seg-field="order" value="${escapeAttr(seg.order)}" />
-            </label>
-          </div>
-          <div class="seg-tee-grid">${teeRows}</div>
-        </div>
-      `;
-    })
-    .join('');
+  const segmentInputs =
+    form.hole_count === 18
+      ? form.segments.slice(0, 2).map((seg, idx) => {
+          const segLabel = idx === 0 ? '전반홀 이름' : '후반홀 이름';
+          const teeRows = form.selected_tees
+            .map((code) => {
+              const tr = (seg.tee_ratings_map || {})[code] || { cr: '', sr: '', distance_m: '' };
+              return `
+                <div class="seg-tee-row">
+                  <span class="seg-tee-label">${getTeeLabel(code, 'fr')}</span>
+                  <input type="number" step="0.1" data-seg-idx="${idx}" data-tee="${code}" data-field="cr" value="${escapeAttr(tr.cr)}" placeholder="CR" />
+                  <input type="number" step="1" data-seg-idx="${idx}" data-tee="${code}" data-field="sr" value="${escapeAttr(tr.sr)}" placeholder="SR" />
+                  <input type="number" step="1" data-seg-idx="${idx}" data-tee="${code}" data-field="distance_m" value="${escapeAttr(tr.distance_m)}" placeholder="m" />
+                </div>
+              `;
+            })
+            .join('');
+
+          return `
+            <div class="segment-box">
+              <div class="segment-head">
+                <label>${segLabel}
+                  <input type="text" data-seg-idx="${idx}" data-seg-field="name" value="${escapeAttr(seg.name)}" placeholder="${idx === 0 ? 'Aller' : 'Retour'}" />
+                </label>
+              </div>
+              ${teeRows ? `<div class="seg-tee-grid">${teeRows}</div>` : ''}
+            </div>
+          `;
+        }).join('')
+      : '';
+
+  const segNameById = new Map(form.segments.map((s) => [s.segment_uid, s.name]));
 
   const holeRows = form.holes
     .map((h) => {
-      const segOptions = form.segments
-        .map(
-          (s) =>
-            `<option value="${escapeAttr(s.segment_uid)}" ${h.segment_uid === s.segment_uid ? 'selected' : ''}>${escapeHtml(s.name)}</option>`
-        )
-        .join('');
-
-      const teeCells = form.selected_tees
-        .map((code) => {
-          const sp = h.tee_specs[code] || { distance_m: '', coups_recus: '' };
-          return `
-            <td>
-              <div class="hole-tee-pair">
-                <input type="number" data-hole="${h.hole_no}" data-tee="${code}" data-field="coups_recus" value="${escapeAttr(sp.coups_recus)}" placeholder="HCP" />
-                <input type="number" data-hole="${h.hole_no}" data-tee="${code}" data-field="distance_m" value="${escapeAttr(sp.distance_m)}" placeholder="m" />
-              </div>
-            </td>
-          `;
-        })
-        .join('');
+      const segName = segNameById.get(h.segment_uid) || (form.hole_count === 18 ? (h.hole_no <= 9 ? form.segments[0]?.name : form.segments[1]?.name) : form.segments[0]?.name) || '';
+      const teeCells = form.selected_tees.length
+        ? form.selected_tees
+            .map((code) => {
+              const sp = h.tee_specs[code] || { distance_m: '', coups_recus: '' };
+              return `
+                <td>
+                  <div class="hole-tee-pair">
+                    <input type="number" data-hole="${h.hole_no}" data-tee="${code}" data-field="coups_recus" value="${escapeAttr(sp.coups_recus)}" placeholder="HCP" />
+                    <input type="number" data-hole="${h.hole_no}" data-tee="${code}" data-field="distance_m" value="${escapeAttr(sp.distance_m)}" placeholder="m" />
+                  </div>
+                </td>
+              `;
+            })
+            .join('')
+        : '<td><span class="muted-cell">티 미선택</span></td>';
 
       return `
         <tr>
-          <td><strong>${h.hole_no}H</strong></td>
-          <td><select data-hole="${h.hole_no}" data-field="segment_uid">${segOptions}</select></td>
+          <td>
+            <strong>${h.hole_no}H</strong>
+            ${segName ? `<div class="hole-seg-sub">${escapeHtml(segName)}</div>` : ''}
+          </td>
           <td>
             <select data-hole="${h.hole_no}" data-field="par">
               <option value="3" ${h.par === 3 ? 'selected' : ''}>3</option>
@@ -613,6 +657,10 @@ function renderCourseFormHtml(form) {
     })
     .join('');
 
+  const courseDatalist = existingCourseNames
+    .map((n) => `<option value="${escapeAttr(n)}"></option>`)
+    .join('');
+
   return `
     <section class="courses-form-view">
       <div class="form-topbar">
@@ -624,18 +672,41 @@ function renderCourseFormHtml(form) {
       <div class="card">
         <h3>기본 정보 & 입력자</h3>
         <div class="grid-2">
-          <label>골프장 이름 <input id="f-club-name" type="text" value="${escapeAttr(form.club_name)}" required /></label>
-          <label>코스 이름 <input id="f-course-name" type="text" value="${escapeAttr(form.course_name)}" /></label>
-          <label>입력자 <input id="f-created-by" type="text" value="${escapeAttr(form.created_by)}" placeholder="예: 이훈제" /></label>
-          <label>지역 <input id="f-region" type="text" value="${escapeAttr(form.region)}" /></label>
-          <label>홀 수
+          <label>골프장 이름
+            <input id="f-club-name" type="text" value="${escapeAttr(form.club_name)}" placeholder="골프장 이름" required />
+          </label>
+          <label>코스 이름
+            <input
+              id="f-course-name"
+              type="text"
+              list="existing-course-names"
+              value="${escapeAttr(form.course_name)}"
+              placeholder="${clubHasValue ? '코스 선택 또는 이름 입력' : '골프장 이름 입력 후 가능'}"
+              ${clubHasValue ? '' : 'disabled'}
+            />
+            <datalist id="existing-course-names">${courseDatalist}</datalist>
+          </label>
+          <div class="readonly-field">
+            <span class="field-label">입력자</span>
+            <div class="readonly-value">${escapeHtml(form.created_by || USER_PROFILE.name)}</div>
+          </div>
+          <label>지역
+            <input id="f-region" type="text" value="${escapeAttr(form.region)}" placeholder="코스 입력 시 자동" />
+          </label>
+          <label>홀수
             <select id="f-hole-count">
               <option value="18" ${form.hole_count === 18 ? 'selected' : ''}>18홀</option>
               <option value="9" ${form.hole_count === 9 ? 'selected' : ''}>9홀</option>
             </select>
           </label>
-          <label>코스 Par <input id="f-par-total" type="number" value="${escapeAttr(form.par_total)}" /></label>
+          <label>코스 Par
+            <input id="f-par-total" type="number" value="${escapeAttr(form.par_total)}" placeholder="코스 Par : 72" />
+          </label>
         </div>
+
+        <button id="btn-ai-scorecard" type="button" class="btn-ai-scorecard">
+          ✨ Carte de Score를 Ai 활용 구장 정보 입력
+        </button>
       </div>
 
       <div class="card">
@@ -653,10 +724,16 @@ function renderCourseFormHtml(form) {
         </div>
       </div>
 
-      <div class="card">
-        <h3>세그먼트 (Aller / Retour 등) & 티별 요약</h3>
-        <div class="segments-list">${segmentInputs}</div>
-      </div>
+      ${
+        form.hole_count === 18
+          ? `
+        <div class="card">
+          <h3>세그먼트 (Aller / Retour 등) & 티별 요약</h3>
+          <div class="segments-list">${segmentInputs}</div>
+        </div>
+      `
+          : ''
+      }
 
       <div class="card">
         <h3>홀별 Par · HCP / 거리</h3>
@@ -664,13 +741,17 @@ function renderCourseFormHtml(form) {
           <table class="data-table">
             <thead>
               <tr>
-                <th>홀</th><th>세그먼트</th><th>Par</th>
-                ${form.selected_tees.map((c) => `<th>${getTeeLabel(c)}</th>`).join('')}
+                <th>홀</th><th>Par</th>
+                ${form.selected_tees.map((c) => `<th>${getTeeLabel(c, 'fr')} (HCP / m)</th>`).join('')}
               </tr>
             </thead>
             <tbody>${holeRows}</tbody>
           </table>
         </div>
+      </div>
+
+      <div class="form-bottom-actions">
+        <button id="btn-save-course-bottom" type="button" class="btn-primary btn-block">저장</button>
       </div>
     </section>
   `;
@@ -683,13 +764,59 @@ function bindCourseFormEvents(mainEl) {
     renderActiveTab();
   });
 
+  const clubInput = mainEl.querySelector('#f-club-name');
+  const courseInput = mainEl.querySelector('#f-course-name');
+  const regionInput = mainEl.querySelector('#f-region');
+
+  clubInput?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    state.form.club_name = val;
+    const hasClub = val.trim().length > 0;
+    if (courseInput) {
+      courseInput.disabled = !hasClub;
+      courseInput.placeholder = hasClub ? '코스 선택 또는 이름 입력' : '골프장 이름 입력 후 가능';
+      if (!hasClub) {
+        courseInput.value = '';
+        state.form.course_name = '';
+      }
+    }
+    const dl = mainEl.querySelector('#existing-course-names');
+    if (dl) {
+      dl.innerHTML = getExistingCoursesForClub(val)
+        .map((n) => `<option value="${escapeAttr(n)}"></option>`)
+        .join('');
+    }
+  });
+
+  courseInput?.addEventListener('input', (e) => {
+    state.form.course_name = e.target.value;
+    if (!state.regionAutoFilled && regionInput && !regionInput.value.trim()) {
+      const inferred = inferRegionFromText(state.form.club_name, state.form.course_name);
+      if (inferred) {
+        regionInput.value = inferred;
+        state.form.region = inferred;
+        state.regionAutoFilled = true;
+        showToast(`지역 자동 입력: ${inferred}`);
+      }
+    }
+  });
+
+  regionInput?.addEventListener('input', (e) => {
+    state.form.region = e.target.value;
+    state.regionAutoFilled = true;
+  });
+
+  mainEl.querySelector('#btn-ai-scorecard')?.addEventListener('click', () => {
+    showToast('Carte de Score AI 입력 기능은 추후 연결 예정입니다.');
+  });
+
   mainEl.querySelectorAll('input[name="tee_code"]').forEach((cb) => {
     cb.addEventListener('change', () => {
       syncFormFromDom(mainEl);
       const codes = Array.from(mainEl.querySelectorAll('input[name="tee_code"]:checked')).map((el) =>
         Number(el.value)
       );
-      state.form.selected_tees = codes.length ? codes : [3];
+      state.form.selected_tees = codes;
       renderActiveTab();
     });
   });
@@ -701,15 +828,17 @@ function bindCourseFormEvents(mainEl) {
     rebuilt.club_uid = state.form.club_uid;
     rebuilt.club_name = state.form.club_name;
     rebuilt.region = state.form.region;
-    rebuilt.created_by = state.form.created_by;
+    rebuilt.created_by = USER_PROFILE.name;
     rebuilt.course_uid = state.form.course_uid;
     rebuilt.course_name = state.form.course_name;
+    rebuilt.par_total = state.form.par_total;
     rebuilt.selected_tees = state.form.selected_tees;
+    rebuilt.tee_ratings_18 = state.form.tee_ratings_18;
     state.form = rebuilt;
     renderActiveTab();
   });
 
-  mainEl.querySelector('#btn-save-course')?.addEventListener('click', async () => {
+  const handleSave = async () => {
     syncFormFromDom(mainEl);
     const f = state.form;
     if (!f.club_name.trim()) {
@@ -743,7 +872,7 @@ function bindCourseFormEvents(mainEl) {
       return {
         segment_uid: seg.segment_uid,
         name: (seg.name || '').trim() || (idx === 0 ? 'Aller' : 'Retour'),
-        order: Number(seg.order) || idx + 1,
+        order: idx + 1,
         par_total: seg.par_total === '' ? null : Number(seg.par_total),
         tee_ratings: teeRatings
       };
@@ -770,15 +899,15 @@ function bindCourseFormEvents(mainEl) {
         country: f.country,
         region: f.region,
         address: f.address,
-        created_by: f.created_by || 'local_user'
+        created_by: USER_PROFILE.name
       },
       course: {
         course_uid: f.course_uid,
-        name: f.course_name,
+        name: f.course_name || 'Main Course',
         hole_count: f.hole_count,
-        par_total: Number(f.par_total) || (f.hole_count === 18 ? 72 : 36),
-        created_by: f.created_by || 'local_user',
-        updated_by: f.created_by || 'local_user',
+        par_total: f.par_total === '' ? null : Number(f.par_total),
+        created_by: USER_PROFILE.name,
+        updated_by: USER_PROFILE.name,
         tee_ratings_18: teeRatings18,
         segments
       },
@@ -790,17 +919,20 @@ function bindCourseFormEvents(mainEl) {
     state.editingCourseUid = null;
     renderActiveTab();
     showToast('구장 정보를 저장했습니다.');
-  });
+  };
+
+  mainEl.querySelector('#btn-save-course')?.addEventListener('click', handleSave);
+  mainEl.querySelector('#btn-save-course-bottom')?.addEventListener('click', handleSave);
 }
 
 function syncFormFromDom(mainEl) {
   const f = state.form;
   f.club_name = mainEl.querySelector('#f-club-name')?.value ?? f.club_name;
   f.course_name = mainEl.querySelector('#f-course-name')?.value ?? f.course_name;
-  f.created_by = mainEl.querySelector('#f-created-by')?.value ?? f.created_by;
   f.region = mainEl.querySelector('#f-region')?.value ?? f.region;
   f.hole_count = Number(mainEl.querySelector('#f-hole-count')?.value ?? f.hole_count);
-  f.par_total = Number(mainEl.querySelector('#f-par-total')?.value ?? f.par_total);
+  const rawPar = mainEl.querySelector('#f-par-total')?.value;
+  f.par_total = rawPar === undefined ? f.par_total : rawPar;
 
   mainEl.querySelectorAll('[data-r18-tee]').forEach((el) => {
     const code = Number(el.dataset.r18Tee);

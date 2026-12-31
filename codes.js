@@ -17,10 +17,10 @@ export const SOURCE_TYPES = {
   OFFICIAL: 'official'
 };
 
-export function getTeeLabel(teeCode, lang = 'ko') {
+export function getTeeLabel(teeCode, lang = 'fr') {
   const item = TEE_CODES[Number(teeCode)];
   if (!item) return `TEE ${teeCode}`;
-  return lang === 'fr' ? item.labelFr : item.labelKo;
+  return lang === 'ko' ? item.labelKo : item.labelFr;
 }
 
 export function createUid(prefix = 'id') {

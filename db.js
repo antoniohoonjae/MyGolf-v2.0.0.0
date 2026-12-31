@@ -127,7 +127,7 @@ export async function saveCourseBundle(payload) {
     payload.course?.updated_by ||
     payload.course?.created_by ||
     payload.club?.created_by ||
-    'local_user'
+    '이훈제'
   ).trim();
 
   const clubUid = payload.club?.club_uid || createUid('club');
@@ -161,7 +161,7 @@ export async function saveCourseBundle(payload) {
     club_uid: clubUid,
     name: (payload.course?.name || 'Main Course').trim(),
     hole_count: Number(payload.course?.hole_count) === 9 ? 9 : 18,
-    par_total: Number(payload.course?.par_total) || 72,
+    par_total: payload.course?.par_total === '' || payload.course?.par_total == null ? null : Number(payload.course.par_total),
     tee_ratings_18: Array.isArray(payload.course?.tee_ratings_18) ? payload.course.tee_ratings_18 : [],
     segments: Array.isArray(payload.course?.segments) ? payload.course.segments : [],
     created_by: existingCourse?.created_by || payload.course?.created_by || actor,
