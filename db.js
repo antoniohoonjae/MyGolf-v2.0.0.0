@@ -1,14 +1,15 @@
-// MyGolf Tracker V2 - Course Master IndexedDB & Share Bundle Helpers
+// MyGolf Tracker V2 - Course Master & My Profile IndexedDB Helpers
 import { createUid, nowIso } from './codes.js';
 
 export const COURSE_DB_NAME = 'MyGolfTrackerCoursesDB_v2';
-export const COURSE_DB_VERSION = 1;
+export const COURSE_DB_VERSION = 2;
 
 export const STORES = {
   CLUBS: 'clubs',
   COURSES: 'courses',
   HOLES: 'course_holes',
-  TEE_SPECS: 'hole_tee_specs'
+  TEE_SPECS: 'hole_tee_specs',
+  MY_PROFILE: 'my_profile'
 };
 
 export function openCourseDB() {
@@ -42,6 +43,10 @@ export function openCourseDB() {
         specStore.createIndex('by_course_uid', 'course_uid', { unique: false });
         specStore.createIndex('by_hole_tee', ['hole_uid', 'tee_code'], { unique: true });
       }
+
+      if (!db.objectStoreNames.contains(STORES.MY_PROFILE)) {
+        db.createObjectStore(STORES.MY_PROFILE, { keyPath: 'profile_id' });
+      }
     };
 
     req.onsuccess = () => resolve(req.result);
@@ -69,6 +74,61 @@ async function readByKey(db, storeName, key) {
   const val = await reqToPromise(tx.objectStore(storeName).get(key));
   await txDone(tx);
   return val || null;
+}
+
+export function createDefaultProfile() {
+  return {
+    profile_id: 'self',
+    display_name: '',
+    gender: '',
+    default_tee: null,
+    handicap_index: '',
+    handicap_source: 'manual',
+    linked_cloud_uid: null,
+    rev: 0,
+    updated_at: null
+  };
+}
+
+export async function getMyProfile() {
+  const db = await openCourseDB();
+  const saved = await readByKey(db, STORES.MY_PROFILE, 'self');
+  if (!saved) return createDefaultProfile();
+  return {
+    ...createDefaultProfile(),
+    ...saved,
+    profile_id: 'self'
+  };
+}
+
+export async function saveMyProfile(input) {
+  const db = await openCourseDB();
+  const existing = await readByKey(db, STORES.MY_PROFILE, 'self');
+  const rawTee = input?.default_tee;
+  const parsedTee =
+    rawTee === '' || rawTee === null || rawTee === undefined ? null : Number(rawTee);
+  const rawHandi = input?.handicap_index;
+  const parsedHandi =
+    rawHandi === '' || rawHandi === null || rawHandi === undefined ? '' : Number(rawHandi);
+
+  const record = {
+    profile_id: 'self',
+    display_name: String(input?.display_name || '').trim(),
+    gender: String(input?.gender || '').trim(),
+    default_tee: Number.isFinite(parsedTee) ? parsedTee : null,
+    handicap_index: parsedHandi === '' || Number.isNaN(parsedHandi) ? '' : parsedHandi,
+    handicap_source: ['manual', 'whs', 'avg18'].includes(input?.handicap_source)
+      ? input.handicap_source
+      : 'manual',
+    linked_cloud_uid: input?.linked_cloud_uid || existing?.linked_cloud_uid || null,
+    rev: (existing?.rev || 0) + 1,
+    updated_at: nowIso()
+  };
+
+  const tx = db.transaction(STORES.MY_PROFILE, 'readwrite');
+  tx.objectStore(STORES.MY_PROFILE).put(record);
+  await txDone(tx);
+  return record;
 }
 
 export async function getAllCoursesBundle() {
@@ -127,7 +187,7 @@ export async function saveCourseBundle(payload) {
     payload.course?.updated_by ||
     payload.course?.created_by ||
     payload.club?.created_by ||
-    '이훈제'
+    'unknown'
   ).trim();
 
   const clubUid = payload.club?.club_uid || createUid('club');
@@ -161,8 +221,13 @@ export async function saveCourseBundle(payload) {
     club_uid: clubUid,
     name: (payload.course?.name || 'Main Course').trim(),
     hole_count: Number(payload.course?.hole_count) === 9 ? 9 : 18,
-    par_total: payload.course?.par_total === '' || payload.course?.par_total == null ? null : Number(payload.course.par_total),
-    tee_ratings_18: Array.isArray(payload.course?.tee_ratings_18) ? payload.course.tee_ratings_18 : [],
+    par_total:
+      payload.course?.par_total === '' || payload.course?.par_total == null
+        ? null
+        : Number(payload.course.par_total),
+    tee_ratings_18: Array.isArray(payload.course?.tee_ratings_18)
+      ? payload.course.tee_ratings_18
+      : [],
     segments: Array.isArray(payload.course?.segments) ? payload.course.segments : [],
     created_by: existingCourse?.created_by || payload.course?.created_by || actor,
     updated_by: actor,
@@ -207,8 +272,10 @@ export async function saveCourseBundle(payload) {
         hole_uid: holeUid,
         course_uid: courseUid,
         tee_code: teeCode,
-        distance_m: sp.distance_m === '' || sp.distance_m == null ? null : Number(sp.distance_m),
-        coups_recus: sp.coups_recus === '' || sp.coups_recus == null ? null : Number(sp.coups_recus)
+        distance_m:
+          sp.distance_m === '' || sp.distance_m == null ? null : Number(sp.distance_m),
+        coups_recus:
+          sp.coups_recus === '' || sp.coups_recus == null ? null : Number(sp.coups_recus)
       });
     }
   }

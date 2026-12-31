@@ -1,17 +1,14 @@
-// MyGolf Tracker V2 - Shell & Course Manager Controller
+// MyGolf Tracker V2 - Shell, Course Manager & Settings (My Profile) Controller
 import { TEE_ORDER, getTeeLabel, createUid } from './codes.js';
 import {
   getAllCoursesBundle,
   saveCourseBundle,
   deleteCourse,
   exportCourseShareJSON,
-  importCourseShareJSON
+  importCourseShareJSON,
+  getMyProfile,
+  saveMyProfile
 } from './db.js';
-
-const USER_PROFILE = {
-  name: '이훈제',
-  defaultTeeCode: null // 내 정보에 티박스가 없으면 선택 없이 시작 (예: 3이면 Jaune 선택)
-};
 
 const REGION_HINTS = [
   { keywords: ['cely', 'fontainebleau', 'saint-germain', 'joyenval', 'saint-nom', 'ozoir', 'bussy', 'ableiges', 'maisons-laffitte', 'paris', 'versailles', 'saint-quentin', 'gif'], region: 'Île-de-France' },
@@ -71,15 +68,31 @@ const TAB_LABELS = {
 
 const state = {
   activeTab: 'home',
+  settingsSubTab: 'profile', // 'profile' | 'backup'
   previewKey: 'empty',
   courseView: 'list', // 'list' | 'form'
   searchQuery: '',
   courses: [],
+  profile: {
+    profile_id: 'self',
+    display_name: '',
+    gender: '',
+    default_tee: null,
+    handicap_index: '',
+    handicap_source: 'manual',
+    linked_cloud_uid: null,
+    rev: 0,
+    updated_at: null
+  },
   editingCourseUid: null,
   form: null,
   regionAutoFilled: false,
   toastTimer: null
 };
+
+function getActorName() {
+  return state.profile?.display_name?.trim() || '나(미설정)';
+}
 
 function createEmptyForm(holeCount = 18) {
   const seg1 = createUid('seg');
@@ -102,7 +115,7 @@ function createEmptyForm(holeCount = 18) {
     });
   }
 
-  const initialTees = USER_PROFILE.defaultTeeCode ? [Number(USER_PROFILE.defaultTeeCode)] : [];
+  const initialTees = state.profile.default_tee ? [Number(state.profile.default_tee)] : [];
 
   return {
     club_uid: null,
@@ -110,7 +123,7 @@ function createEmptyForm(holeCount = 18) {
     country: 'FR',
     region: '',
     address: '',
-    created_by: USER_PROFILE.name,
+    created_by: getActorName(),
     course_uid: null,
     course_name: '',
     hole_count: holeCount,
@@ -191,7 +204,7 @@ function bundleToForm(item) {
     country: club?.country || 'FR',
     region: club?.region || '',
     address: club?.address || '',
-    created_by: course.created_by || club?.created_by || USER_PROFILE.name,
+    created_by: course.created_by || club?.created_by || getActorName(),
     course_uid: course.course_uid,
     course_name: course.name || '',
     hole_count: course.hole_count || 18,
@@ -204,6 +217,7 @@ function bundleToForm(item) {
 }
 
 export async function initApp() {
+  state.profile = await getMyProfile();
   await refreshCourses();
   bindShellEvents();
   syncBottomNavActive(state.activeTab);
@@ -247,9 +261,10 @@ function syncBottomNavActive(tabKey) {
 function switchTab(tabKey) {
   state.activeTab = tabKey;
   if (tabKey === 'courses') state.courseView = 'list';
+  if (tabKey === 'settings') state.settingsSubTab = 'profile';
   syncBottomNavActive(tabKey);
   renderActiveTab();
-  if (tabKey !== 'home' && tabKey !== 'courses') {
+  if (tabKey !== 'home' && tabKey !== 'courses' && tabKey !== 'settings') {
     showToast(`이동: ${TAB_LABELS[tabKey] || tabKey}`);
   }
 }
@@ -269,6 +284,9 @@ function renderActiveTab() {
       mainEl.innerHTML = renderCourseListHtml(filteredCourses());
       bindCourseListEvents(mainEl);
     }
+  } else if (state.activeTab === 'settings') {
+    mainEl.innerHTML = renderSettingsHtml();
+    bindSettingsEvents(mainEl);
   } else {
     mainEl.innerHTML = `
       <section class="card">
@@ -352,7 +370,7 @@ function renderHomeHtml(mock) {
         <div class="tile-top"><div class="tile-icon">⚙️</div></div>
         <div class="tile-text">
           <span class="tile-title">설정</span>
-          <span class="tile-desc">백업 · 동기화</span>
+          <span class="tile-desc">내 정보 · 백업 · 동기화</span>
         </div>
       </button>
     </section>
@@ -386,6 +404,175 @@ function bindHomeEvents(mainEl) {
   });
 }
 
+/* ==================== SETTINGS & MY PROFILE ==================== */
+
+function renderSettingsHtml() {
+  const isProfile = state.settingsSubTab === 'profile';
+  const p = state.profile;
+  const teeOptions = TEE_ORDER.map((code) => {
+    const selected = Number(p.default_tee) === code ? 'selected' : '';
+    return `<option value="${code}" ${selected}>${getTeeLabel(code, 'fr')} (${getTeeLabel(code, 'ko')})</option>`;
+  }).join('');
+
+  const updatedLabel = p.updated_at
+    ? new Date(p.updated_at).toLocaleString('ko-KR')
+    : '아직 저장된 이력 없음';
+
+  const bodyHtml = isProfile
+    ? `
+      <form id="my-profile-form" class="settings-stack">
+        <div class="card">
+          <h3>기본 프로필 (SSOT)</h3>
+          <div class="settings-fields">
+            <label class="form-field">
+              <span class="field-label">표시 이름</span>
+              <input
+                id="p-display-name"
+                type="text"
+                value="${escapeAttr(p.display_name)}"
+                placeholder="예: 이훈제"
+                required
+              />
+            </label>
+
+            <div class="grid-2">
+              <label class="form-field">
+                <span class="field-label">성별</span>
+                <select id="p-gender">
+                  <option value="" ${!p.gender ? 'selected' : ''}>선택 안함</option>
+                  <option value="M" ${p.gender === 'M' ? 'selected' : ''}>남성 (M)</option>
+                  <option value="F" ${p.gender === 'F' ? 'selected' : ''}>여성 (F)</option>
+                </select>
+              </label>
+
+              <label class="form-field">
+                <span class="field-label">기본 티박스</span>
+                <select id="p-default-tee">
+                  <option value="" ${p.default_tee == null ? 'selected' : ''}>선택 안함</option>
+                  ${teeOptions}
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>핸디캡 기본 설정</h3>
+          <div class="grid-2">
+            <label class="form-field">
+              <span class="field-label">핸디캡 인덱스</span>
+              <input
+                id="p-handicap-index"
+                type="number"
+                step="0.1"
+                value="${escapeAttr(p.handicap_index)}"
+                placeholder="예: 22.4"
+              />
+            </label>
+
+            <label class="form-field">
+              <span class="field-label">산출 기준</span>
+              <select id="p-handicap-source">
+                <option value="manual" ${p.handicap_source === 'manual' ? 'selected' : ''}>수동 입력</option>
+                <option value="whs" ${p.handicap_source === 'whs' ? 'selected' : ''}>WHS 인덱스</option>
+                <option value="avg18" ${p.handicap_source === 'avg18' ? 'selected' : ''}>18홀 평균 타수</option>
+              </select>
+            </label>
+          </div>
+          <p class="field-hint">라운드 시작 시 스냅샷으로 복사되므로, 이 값을 바꿔도 과거 라운드 기록은 유지됩니다.</p>
+        </div>
+
+        <div class="card">
+          <h3>멀티플레이 · 동기화 식별자</h3>
+          <div class="settings-fields">
+            <div class="readonly-field">
+              <span class="field-label">프로필 ID (로컬 고정키)</span>
+              <span class="readonly-value">${escapeHtml(p.profile_id || 'self')}</span>
+            </div>
+            <div class="readonly-field">
+              <span class="field-label">클라우드 계정 UID</span>
+              <span class="readonly-value">${escapeHtml(p.linked_cloud_uid || '미연결 (추후 로그인 시 자동 매핑)')}</span>
+            </div>
+            <p class="course-meta">버전(rev): ${p.rev || 0} · 최근 저장: ${escapeHtml(updatedLabel)}</p>
+          </div>
+        </div>
+
+        <div class="form-bottom-actions">
+          <button type="submit" class="btn-primary btn-block">내 정보 저장</button>
+        </div>
+      </form>
+    `
+    : `
+      <div class="card">
+        <h3>백업 · 동기화</h3>
+        <p class="course-meta">구글 드라이브 동기화 및 전체 JSON 백업/복원 영역입니다. (V2 연결 예정)</p>
+      </div>
+    `;
+
+  return `
+    <section class="settings-view">
+      <div class="form-topbar">
+        <h2 class="section-title">설정</h2>
+        <button type="button" class="btn-secondary" id="btn-settings-home">홈으로</button>
+      </div>
+
+      <div class="settings-subtabs" role="tablist" aria-label="설정 하위 메뉴">
+        <button
+          type="button"
+          class="subtab-btn ${isProfile ? 'active' : ''}"
+          data-subtab="profile"
+          role="tab"
+          aria-selected="${isProfile ? 'true' : 'false'}"
+        >내 정보</button>
+        <button
+          type="button"
+          class="subtab-btn ${!isProfile ? 'active' : ''}"
+          data-subtab="backup"
+          role="tab"
+          aria-selected="${!isProfile ? 'true' : 'false'}"
+        >백업 · 동기화</button>
+      </div>
+
+      ${bodyHtml}
+    </section>
+  `;
+}
+
+function bindSettingsEvents(mainEl) {
+  mainEl.querySelector('#btn-settings-home')?.addEventListener('click', () => switchTab('home'));
+
+  mainEl.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settingsSubTab = btn.dataset.subtab;
+      renderActiveTab();
+    });
+  });
+
+  mainEl.querySelector('#my-profile-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const displayName = mainEl.querySelector('#p-display-name')?.value.trim() || '';
+    if (!displayName) {
+      showToast('표시 이름을 입력하세요.');
+      return;
+    }
+
+    const updated = await saveMyProfile({
+      display_name: displayName,
+      gender: mainEl.querySelector('#p-gender')?.value || '',
+      default_tee: mainEl.querySelector('#p-default-tee')?.value ?? '',
+      handicap_index: mainEl.querySelector('#p-handicap-index')?.value ?? '',
+      handicap_source: mainEl.querySelector('#p-handicap-source')?.value || 'manual',
+      linked_cloud_uid: state.profile.linked_cloud_uid
+    });
+
+    state.profile = updated;
+    renderActiveTab();
+    showToast('내 정보를 저장했습니다.');
+  });
+}
+
+/* ==================== COURSES ==================== */
+
 function filteredCourses() {
   const q = state.searchQuery.trim().toLowerCase();
   if (!q) return state.courses;
@@ -406,6 +593,7 @@ function filteredCourses() {
 }
 
 function renderCourseListHtml(items) {
+  const actorName = getActorName();
   const cards = items
     .map(({ club, course }) => {
       const segNames = (course.segments || []).map((s) => escapeHtml(s.name)).join(' / ');
@@ -424,7 +612,7 @@ function renderCourseListHtml(items) {
           </div>
           ${segNames ? `<p class="course-meta">세그먼트: ${segNames}</p>` : ''}
           ${teeSummary ? `<p class="course-meta">총거리: ${escapeHtml(teeSummary)}</p>` : ''}
-          <p class="course-meta">입력자: ${escapeHtml(course.created_by || USER_PROFILE.name)} · 수정: ${escapeHtml(course.updated_by || '-')}</p>
+          <p class="course-meta">입력자: ${escapeHtml(course.created_by || actorName)} · 수정: ${escapeHtml(course.updated_by || '-')}</p>
           <div class="course-card-actions">
             <button type="button" class="btn-secondary" data-action="edit">수정</button>
             <button type="button" class="btn-secondary" data-action="export">공유 JSON</button>
@@ -490,7 +678,7 @@ function bindCourseListEvents(mainEl) {
     if (!file) return;
     try {
       const json = JSON.parse(await file.text());
-      await importCourseShareJSON(json, USER_PROFILE.name);
+      await importCourseShareJSON(json, getActorName());
       await refreshCourses();
       renderActiveTab();
       showToast('공유 구장 JSON을 가져왔습니다.');
@@ -621,7 +809,14 @@ function renderCourseFormHtml(form) {
 
   const holeRows = form.holes
     .map((h) => {
-      const segName = segNameById.get(h.segment_uid) || (form.hole_count === 18 ? (h.hole_no <= 9 ? form.segments[0]?.name : form.segments[1]?.name) : form.segments[0]?.name) || '';
+      const segName =
+        segNameById.get(h.segment_uid) ||
+        (form.hole_count === 18
+          ? h.hole_no <= 9
+            ? form.segments[0]?.name
+            : form.segments[1]?.name
+          : form.segments[0]?.name) ||
+        '';
       const teeCells = form.selected_tees.length
         ? form.selected_tees
             .map((code) => {
@@ -819,7 +1014,7 @@ function bindCourseFormEvents(mainEl) {
     rebuilt.club_uid = state.form.club_uid;
     rebuilt.club_name = state.form.club_name;
     rebuilt.region = state.form.region;
-    rebuilt.created_by = USER_PROFILE.name;
+    rebuilt.created_by = getActorName();
     rebuilt.course_uid = state.form.course_uid;
     rebuilt.course_name = state.form.course_name;
     rebuilt.par_total = state.form.par_total;
@@ -883,6 +1078,7 @@ function bindCourseFormEvents(mainEl) {
       })
     }));
 
+    const actorName = getActorName();
     await saveCourseBundle({
       club: {
         club_uid: f.club_uid,
@@ -890,15 +1086,15 @@ function bindCourseFormEvents(mainEl) {
         country: f.country,
         region: f.region,
         address: f.address,
-        created_by: USER_PROFILE.name
+        created_by: actorName
       },
       course: {
         course_uid: f.course_uid,
         name: f.course_name || 'Main Course',
         hole_count: f.hole_count,
         par_total: f.par_total === '' ? null : Number(f.par_total),
-        created_by: USER_PROFILE.name,
-        updated_by: USER_PROFILE.name,
+        created_by: actorName,
+        updated_by: actorName,
         tee_ratings_18: teeRatings18,
         segments
       },
