@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (상단 로고 홈 이동 + 전 화면 빈 페이지 뼈대 + 골프장 관리/추가 연결)
+// MyGolf Tracker v2 - app.js (하단 좌측 끝 = 라운드 시작, 상단 로고 = 홈, 전 화면 빈 페이지 뼈대 + 골프장 관리/추가 연결)
 import {
   TEE_CODES,
   TEE_ORDER,

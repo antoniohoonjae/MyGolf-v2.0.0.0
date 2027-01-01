@@ -508,7 +508,7 @@ input, select, button {
   text-align: right;
 }
 
-/* 하단 6-타일 네비게이션 (홈 화면 왼쪽 끝 = 홈) */
+/* 하단 6-타일 네비게이션 (좌측 끝 = 라운드 시작) */
 .bottom-nav {
   position: fixed;
   left: 0;
