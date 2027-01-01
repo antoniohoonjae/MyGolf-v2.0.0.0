@@ -12,41 +12,28 @@ export function openDB() {
     req.onupgradeneeded = (event) => {
       const db = event.target.result;
 
-      // 1. 골프장 (공유 대비 created_by / source_type 메타데이터 포함)
       if (!db.objectStoreNames.contains('courses')) {
         const store = db.createObjectStore('courses', { keyPath: 'id' });
         store.createIndex('name', 'name', { unique: false });
       }
-
-      // 2. 코스 레이아웃 (Aller / Retour / Full 구분)
       if (!db.objectStoreNames.contains('course_layouts')) {
         const store = db.createObjectStore('course_layouts', { keyPath: 'id' });
         store.createIndex('course_id', 'course_id', { unique: false });
       }
-
-      // 3. 티박스 (성별 구분 + CR/SR/총거리 + 홀별 거리)
       if (!db.objectStoreNames.contains('course_tees')) {
         const store = db.createObjectStore('course_tees', { keyPath: 'id' });
         store.createIndex('layout_id', 'layout_id', { unique: false });
       }
-
-      // 4. 홀 정보 (Par / HCP)
       if (!db.objectStoreNames.contains('course_holes')) {
         const store = db.createObjectStore('course_holes', { keyPath: 'id' });
         store.createIndex('layout_id', 'layout_id', { unique: false });
       }
-
-      // 5. 내 정보 (동반자/플레이어와 분리)
       if (!db.objectStoreNames.contains('user_profile')) {
         db.createObjectStore('user_profile', { keyPath: 'id' });
       }
-
-      // 6. 동반자 / 플레이어 마스터 (Multi Play 확장 대비)
       if (!db.objectStoreNames.contains('players')) {
         db.createObjectStore('players', { keyPath: 'id' });
       }
-
-      // 7. 라운드 & 샷 기록
       if (!db.objectStoreNames.contains('rounds')) {
         db.createObjectStore('rounds', { keyPath: 'id' });
       }
@@ -62,8 +49,6 @@ export function openDB() {
     req.onerror = () => reject(req.error);
   });
 }
-
-// --- 골프장/코스 조회·저장 헬퍼 (뼈대) ---
 
 export async function getAllCourses() {
   const db = await openDB();
@@ -146,7 +131,7 @@ export async function saveCourseBundle({ courseName, layoutName, holeCount, segm
         id: `${layoutId}__${t.tee_code}`,
         layout_id: layoutId,
         tee_code: t.tee_code,
-        gender_scope: t.gender_scope, // 'M' | 'F' | 'U'
+        gender_scope: t.gender_scope,
         cr: t.cr,
         sr: t.sr,
         total_meters: t.total_meters,

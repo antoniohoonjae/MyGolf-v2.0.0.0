@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (하단 좌측 끝 = 라운드 시작, 상단 로고 = 홈, 전 화면 빈 페이지 뼈대 + 골프장 관리/추가 연결)
+// MyGolf Tracker v2 - app.js (IME 조합 보호 적용: 검색 목록만 부분 갱신, 입력창 리렌더 제거)
 import {
   TEE_CODES,
   TEE_ORDER,
@@ -16,7 +16,7 @@ import {
 
 const state = {
   activeTab: 'home',
-  settingsSubTab: 'settings', // 'settings' | 'profile'
+  settingsSubTab: 'settings',
   courseSearch: '',
   courseAdd: createEmptyCourseAdd(''),
 };
@@ -172,35 +172,52 @@ async function openCourseAdd(courseName = '', presetLayout = null) {
   renderCourseAdd();
 }
 
-async function renderCourses() {
-  const main = document.getElementById('app-content');
-  const courses = await getCoursesWithDetails();
-  const q = state.courseSearch.trim().toLowerCase();
+function buildCourseListHtml(courses, query) {
+  const q = query.trim().toLowerCase();
   const filtered = q
     ? courses.filter((c) => c.name.toLowerCase().includes(q))
     : courses;
 
-  const listHtml = filtered.length
-    ? filtered.map((c) => `
-        <div class="course-list-item">
-          <p class="course-list-name">🚩 ${c.name}</p>
-          ${c.layouts.map((l) => `
-            <div class="layout-row" data-course-name="${c.name}" data-layout-id="${l.id}">
-              <div class="layout-row-left">
-                <span>${l.layout_name}</span>
-                <span class="hole-badge">${l.hole_count}H</span>
-              </div>
-              <div class="tee-dots-group">
-                ${(l.tees || []).map((t) => {
-                  const info = TEE_CODES[t.tee_code] || TEE_CODES.Jaune;
-                  return `<span class="tee-dot-sm" style="background:${info.color};border-color:${info.border};" title="${info.label}"></span>`;
-                }).join('')}
-              </div>
-            </div>
-          `).join('')}
+  if (!filtered.length) {
+    return `<p class="card-desc" style="padding:12px 0;">저장된 골프장이 없습니다.</p>`;
+  }
+
+  return filtered.map((c) => `
+    <div class="course-list-item">
+      <p class="course-list-name">🚩 ${c.name}</p>
+      ${c.layouts.map((l) => `
+        <div class="layout-row" data-course-name="${c.name}" data-layout-id="${l.id}">
+          <div class="layout-row-left">
+            <span>${l.layout_name}</span>
+            <span class="hole-badge">${l.hole_count}H</span>
+          </div>
+          <div class="tee-dots-group">
+            ${(l.tees || []).map((t) => {
+              const info = TEE_CODES[t.tee_code] || TEE_CODES.Jaune;
+              return `<span class="tee-dot-sm" style="background:${info.color};border-color:${info.border};" title="${info.label}"></span>`;
+            }).join('')}
+          </div>
         </div>
-      `).join('')
-    : `<p class="card-desc" style="padding:12px 0;">저장된 골프장이 없습니다.</p>`;
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function bindCourseListEvents(container, courses) {
+  container.querySelectorAll('.layout-row').forEach((row) => {
+    row.onclick = async () => {
+      const courseName = row.dataset.courseName;
+      const layoutId = row.dataset.layoutId;
+      const targetCourse = courses.find((c) => c.name === courseName);
+      const targetLayout = targetCourse?.layouts.find((l) => l.id === layoutId);
+      await openCourseAdd(courseName, targetLayout || null);
+    };
+  });
+}
+
+async function renderCourses() {
+  const main = document.getElementById('app-content');
+  const courses = await getCoursesWithDetails();
 
   main.innerHTML = `
     <section class="card">
@@ -210,41 +227,51 @@ async function renderCourses() {
 
     <section class="card">
       <label class="field-label" for="search-course-input" style="margin-top:0;">🚩 골프장 추가</label>
-      <input id="search-course-input" class="input" type="text" value="${state.courseSearch}" placeholder="골프장 이름 입력 (입력 시 저장된 구장 자동 검색)" />
+      <input id="search-course-input" class="input" type="text" autocomplete="off" value="${state.courseSearch}" placeholder="골프장 이름 입력 (입력 시 저장된 구장 자동 검색)" />
       <div class="course-search-action">
         <span>일치하는 구장이 없으면 새 골프장으로 추가</span>
         <button type="button" class="btn-add-sm" id="btn-go-course-add">+ 추가</button>
       </div>
     </section>
 
-    <section class="card">
-      ${listHtml}
+    <section class="card" id="course-list-card">
+      ${buildCourseListHtml(courses, state.courseSearch)}
     </section>
   `;
 
-  document.getElementById('search-course-input').oninput = (e) => {
-    state.courseSearch = e.target.value;
-    renderCourses();
-    const el = document.getElementById('search-course-input');
-    if (el) {
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    }
+  const searchInput = document.getElementById('search-course-input');
+  const listCard = document.getElementById('course-list-card');
+  let isComposing = false;
+
+  const updateListOnly = () => {
+    state.courseSearch = searchInput.value;
+    listCard.innerHTML = buildCourseListHtml(courses, state.courseSearch);
+    bindCourseListEvents(listCard, courses);
   };
+
+  searchInput.addEventListener('compositionstart', () => {
+    isComposing = true;
+  });
+
+  searchInput.addEventListener('compositionend', () => {
+    isComposing = false;
+    updateListOnly();
+  });
+
+  searchInput.addEventListener('input', () => {
+    state.courseSearch = searchInput.value;
+    if (!isComposing) {
+      updateListOnly();
+    }
+  });
+
+  bindCourseListEvents(listCard, courses);
 
   document.getElementById('btn-go-course-add').onclick = () => {
-    openCourseAdd(state.courseSearch.trim());
+    const currentVal = (searchInput ? searchInput.value : state.courseSearch).trim();
+    state.courseSearch = currentVal;
+    openCourseAdd(currentVal);
   };
-
-  main.querySelectorAll('.layout-row').forEach((row) => {
-    row.onclick = async () => {
-      const courseName = row.dataset.courseName;
-      const layoutId = row.dataset.layoutId;
-      const targetCourse = courses.find((c) => c.name === courseName);
-      const targetLayout = targetCourse?.layouts.find((l) => l.id === layoutId);
-      await openCourseAdd(courseName, targetLayout || null);
-    };
-  });
 }
 
 function renderCourseAdd() {
@@ -336,12 +363,12 @@ function renderCourseAdd() {
       </div>
 
       <label class="field-label" for="input-course-name">골프장명</label>
-      <input id="input-course-name" class="input" type="text" value="${d.courseName}" placeholder="골프장 이름 입력" />
+      <input id="input-course-name" class="input" type="text" autocomplete="off" value="${d.courseName}" placeholder="골프장 이름 입력" />
 
       <div class="row-2">
         <div>
           <label class="field-label" for="input-layout-name">코스명</label>
-          <input id="input-layout-name" class="input" type="text" list="saved-layouts-list" value="${d.layoutName}" placeholder="예: Aller, Retour, Main Course" />
+          <input id="input-layout-name" class="input" type="text" autocomplete="off" list="saved-layouts-list" value="${d.layoutName}" placeholder="예: Aller, Retour, Main Course" />
           <datalist id="saved-layouts-list">
             ${d.savedLayouts.map((l) => `<option value="${l.layout_name}">${l.layout_name} (${l.hole_count}H)</option>`).join('')}
           </datalist>
@@ -355,7 +382,7 @@ function renderCourseAdd() {
         </div>
       </div>
 
-      <div class="saved-course-links">${savedLinksHtml}</div>
+      <div class="saved-course-links" id="saved-course-links">${savedLinksHtml}</div>
 
       ${d.holeCount === 9 ? `
         <div class="tee-gender-row" style="margin-top:8px;">
@@ -402,11 +429,30 @@ function renderCourseAdd() {
     renderCourses();
   };
 
-  document.getElementById('input-course-name').onchange = async (e) => {
+  const courseNameInput = document.getElementById('input-course-name');
+  courseNameInput.addEventListener('input', (e) => {
+    d.courseName = e.target.value;
+  });
+  courseNameInput.addEventListener('change', async (e) => {
     d.courseName = e.target.value;
     await refreshSavedLayouts(d.courseName);
-    renderCourseAdd();
-  };
+    const linksEl = document.getElementById('saved-course-links');
+    if (linksEl) {
+      linksEl.innerHTML = d.savedLayouts.length
+        ? d.savedLayouts.map((l) =>
+            `<button type="button" class="course-chip-link" data-layout-id="${l.id}">${l.layout_name} (${l.hole_count}H)</button>`
+          ).join('')
+        : `<span>저장된 코스가 없습니다.</span>`;
+      linksEl.querySelectorAll('.course-chip-link').forEach((btn) => {
+        btn.onclick = async () => {
+          const layout = d.savedLayouts.find((l) => l.id === btn.dataset.layoutId);
+          if (!layout) return;
+          await openCourseAdd(d.courseName, layout);
+          showToast(`${layout.layout_name} (${layout.hole_count}H) 불러옴`);
+        };
+      });
+    }
+  });
 
   document.getElementById('input-layout-name').oninput = (e) => {
     d.layoutName = e.target.value;

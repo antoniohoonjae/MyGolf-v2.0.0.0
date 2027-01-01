@@ -55,9 +55,7 @@ html, body {
   cursor: pointer;
 }
 
-.header-brand:active {
-  opacity: 0.85;
-}
+.header-brand:active { opacity: 0.85; }
 
 .header-icon {
   width: 28px;
@@ -91,7 +89,6 @@ html, body {
   overflow-x: clip;
 }
 
-/* 홈 2x3 타일 그리드 */
 .home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -122,22 +119,9 @@ html, body {
   background: var(--brand-soft);
 }
 
-.home-tile-icon {
-  font-size: 42px;
-  line-height: 1;
-}
-
-.home-tile-title {
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
-.home-tile-sub {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.2;
-}
+.home-tile-icon { font-size: 42px; line-height: 1; }
+.home-tile-title { font-size: 16px; font-weight: 800; line-height: 1.2; }
+.home-tile-sub { font-size: 11px; color: var(--muted); line-height: 1.2; }
 
 .card {
   width: 100%;
@@ -158,17 +142,8 @@ html, body {
   margin-bottom: 10px;
 }
 
-.card-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.card-desc {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
+.card-title { margin: 0; font-size: 17px; font-weight: 700; }
+.card-desc { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 
 .empty-page-card {
   min-height: 220px;
@@ -232,7 +207,6 @@ input, select, button {
   gap: 8px;
 }
 
-/* 골프장 관리 화면 */
 .course-search-action {
   display: flex;
   align-items: center;
@@ -331,7 +305,6 @@ input, select, button {
   cursor: pointer;
 }
 
-/* 티박스 7종 선택 영역 */
 .tee-picker-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -365,9 +338,7 @@ input, select, button {
   flex-shrink: 0;
 }
 
-.tee-pick-item.is-locked {
-  opacity: 0.6;
-}
+.tee-pick-item.is-locked { opacity: 0.6; }
 
 .tee-gender-row {
   display: flex;
@@ -380,7 +351,6 @@ input, select, button {
   font-size: 12px;
 }
 
-/* 선택된 티박스별 CR / SR / 총거리 */
 .tee-meta-list {
   display: flex;
   flex-direction: column;
@@ -419,7 +389,6 @@ input, select, button {
   background: #FFFFFF;
 }
 
-/* 홀 정보 테이블: 좌측(홀/Par/HCP) 고정 + 우측(거리 영역)만 내부 가로 스크롤 */
 .hole-table-wrap {
   display: flex;
   width: 100%;
@@ -458,9 +427,7 @@ input, select, button {
   font-weight: 700;
 }
 
-.hole-grid-row:last-child {
-  border-bottom: none;
-}
+.hole-grid-row:last-child { border-bottom: none; }
 
 .cell-h { width: 32px; text-align: center; font-size: 11px; font-weight: 700; }
 .cell-par { width: 38px; padding: 0 2px; }
@@ -508,7 +475,6 @@ input, select, button {
   text-align: right;
 }
 
-/* 하단 6-타일 네비게이션 (좌측 끝 = 라운드 시작) */
 .bottom-nav {
   position: fixed;
   left: 0;
