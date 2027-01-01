@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (홈 2x3 타일 진입 + 골프장 관리 ↔ 골프장 추가 연결 완료)
+// MyGolf Tracker v2 - app.js (상단 로고 홈 이동 + 전 화면 빈 페이지 뼈대 + 골프장 관리/추가 연결)
 import {
   TEE_CODES,
   TEE_ORDER,
@@ -16,6 +16,7 @@ import {
 
 const state = {
   activeTab: 'home',
+  settingsSubTab: 'settings', // 'settings' | 'profile'
   courseSearch: '',
   courseAdd: createEmptyCourseAdd(''),
 };
@@ -98,14 +99,43 @@ function renderHome() {
   });
 }
 
-function renderPlaceholder(title, desc) {
+function renderEmptyPage({ title, backTab = null, backLabel = '', actionBtn = null }) {
   const main = document.getElementById('app-content');
   main.innerHTML = `
-    <section class="card">
-      <h2 class="card-title">${title}</h2>
-      <p class="card-desc">${desc}</p>
+    <section class="card empty-page-card">
+      <div class="card-header-row" style="width:100%;">
+        <h2 class="card-title">${title}</h2>
+        ${backTab ? `<button type="button" class="btn-outline" id="btn-empty-back">${backLabel}</button>` : ''}
+      </div>
+      ${actionBtn ? `<button type="button" class="btn-outline" id="btn-empty-action">${actionBtn.label}</button>` : ''}
     </section>
   `;
+  if (backTab) {
+    document.getElementById('btn-empty-back').onclick = () => renderTab(backTab);
+  }
+  if (actionBtn) {
+    document.getElementById('btn-empty-action').onclick = actionBtn.onClick;
+  }
+}
+
+function renderSettingsEmpty() {
+  const main = document.getElementById('app-content');
+  const isSettings = state.settingsSubTab === 'settings';
+  main.innerHTML = `
+    <div class="seg-tabs">
+      <button type="button" class="seg-tab-btn ${isSettings ? 'active' : ''}" data-sub="settings">⚙️ 설정</button>
+      <button type="button" class="seg-tab-btn ${!isSettings ? 'active' : ''}" data-sub="profile">👤 내 정보</button>
+    </div>
+    <section class="card empty-page-card">
+      <h2 class="card-title">${isSettings ? '⚙️ 설정' : '👤 내 정보'}</h2>
+    </section>
+  `;
+  main.querySelectorAll('.seg-tab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      state.settingsSubTab = btn.dataset.sub;
+      renderSettingsEmpty();
+    };
+  });
 }
 
 async function refreshSavedLayouts(courseName) {
@@ -474,22 +504,36 @@ function renderTab(tab) {
       renderHome();
       break;
     case 'round_start':
-      renderPlaceholder('⛳ 새 라운드 시작', '골프장/코스/시작 일시/게임 방식/동반자 3명 선택 화면 뼈대입니다.');
+      renderEmptyPage({ title: '⛳ 새 라운드 시작' });
       break;
     case 'scorecards':
-      renderPlaceholder('📝 스코어 카드', '저장된 라운드 기록 목록 및 상세 기록 화면 뼈대입니다.');
+      renderEmptyPage({
+        title: '📝 스코어 카드',
+        actionBtn: {
+          label: '라운드 상세 보기 (빈 페이지)',
+          onClick: () => renderTab('round_detail'),
+        },
+      });
+      break;
+    case 'round_detail':
+      setActiveNav('scorecards');
+      renderEmptyPage({
+        title: '📄 완료된 라운드 상세',
+        backTab: 'scorecards',
+        backLabel: '◀ 기록 목록으로',
+      });
       break;
     case 'courses':
       renderCourses();
       break;
     case 'companions':
-      renderPlaceholder('👥 동반자 관리', '동반자 등록/목록(이름·핸디·출발티·성별) 화면 뼈대입니다.');
+      renderEmptyPage({ title: '👥 동반자 관리' });
       break;
     case 'stats':
-      renderPlaceholder('📊 통계', 'WHS 핸디캡 인덱스, 평균 타수/퍼팅, FIR/GIR, 컨택 품질 분포 화면 뼈대입니다.');
+      renderEmptyPage({ title: '📊 통계' });
       break;
     case 'settings':
-      renderPlaceholder('⚙️ 설정', '환경 설정, 내 정보, Google Drive 동기화 및 JSON 백업/복원 화면 뼈대입니다.');
+      renderSettingsEmpty();
       break;
   }
 }
@@ -498,6 +542,11 @@ async function initApp() {
   window.addEventListener('online', updateNetworkBadge);
   window.addEventListener('offline', updateNetworkBadge);
   updateNetworkBadge();
+
+  const headerHomeBtn = document.getElementById('header-home-btn');
+  if (headerHomeBtn) {
+    headerHomeBtn.addEventListener('click', () => renderTab('home'));
+  }
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => renderTab(btn.dataset.tab));
