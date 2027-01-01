@@ -100,6 +100,21 @@ export async function getTeesByLayoutId(layoutId) {
   });
 }
 
+export async function getCoursesWithDetails() {
+  const courses = await getAllCourses();
+  const results = [];
+  for (const c of courses) {
+    const layouts = await getLayoutsByCourseName(c.name);
+    const detailedLayouts = [];
+    for (const l of layouts) {
+      const tees = await getTeesByLayoutId(l.id);
+      detailedLayouts.push({ ...l, tees });
+    }
+    results.push({ ...c, layouts: detailedLayouts });
+  }
+  return results;
+}
+
 export async function saveCourseBundle({ courseName, layoutName, holeCount, segmentRole, tees, holes }) {
   const db = await openDB();
   const now = new Date().toISOString();

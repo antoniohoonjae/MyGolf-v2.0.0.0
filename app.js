@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (뼈대 + 골프장 추가 UI/거리 내부 가로 스크롤)
+// MyGolf Tracker v2 - app.js (골프장 관리 ↔ 골프장 추가 연결 완료)
 import {
   TEE_CODES,
   TEE_ORDER,
@@ -10,29 +10,35 @@ import {
   getAllCourses,
   getLayoutsByCourseName,
   getTeesByLayoutId,
+  getCoursesWithDetails,
   saveCourseBundle,
 } from './db.js';
 
 const state = {
-  activeTab: 'courses', // 기본 진입 테스트: 골프장 탭 -> 골프장 추가 뼈대 확인 가능
-  courseAdd: {
-    courseName: 'Golf Paris Val d'Europe',
+  activeTab: 'courses',
+  courseSearch: '',
+  courseAdd: createEmptyCourseAdd(''),
+};
+
+function createEmptyCourseAdd(courseName = '') {
+  return {
+    courseName,
     layoutName: '',
     holeCount: 18,
     segmentRole: 'FULL',
     genderScope: 'M',
-    selectedTees: [], // 처음엔 비어있음 -> 체크할 때마다 CR/SR/총거리 및 홀 거리 컬럼 생성
-    lockedTees: [],   // 이미 저장된 코스 선택 시 잠금 처리
+    selectedTees: [],
+    lockedTees: [],
     savedLayouts: [],
-    teeMeta: {},      // { Jaune: { cr: '', sr: '', total_meters: '' } }
+    teeMeta: {},
     holes: Array.from({ length: 18 }, (_, i) => ({
       hole_number: i + 1,
       par: '',
       hcp: '',
       distances: {},
     })),
-  },
-};
+  };
+}
 
 function showToast(msg) {
   const el = document.getElementById('app-toast');
@@ -66,7 +72,112 @@ function renderPlaceholder(title, desc) {
 }
 
 async function refreshSavedLayouts(courseName) {
+  if (!courseName.trim()) {
+    state.courseAdd.savedLayouts = [];
+    return;
+  }
   state.courseAdd.savedLayouts = await getLayoutsByCourseName(courseName);
+}
+
+async function openCourseAdd(courseName = '', presetLayout = null) {
+  state.courseAdd = createEmptyCourseAdd(courseName);
+  await refreshSavedLayouts(courseName);
+  if (presetLayout) {
+    state.courseAdd.layoutName = presetLayout.layout_name;
+    state.courseAdd.holeCount = presetLayout.hole_count;
+    state.courseAdd.segmentRole = presetLayout.segment_role || (presetLayout.hole_count === 9 ? 'ALLER' : 'FULL');
+    const savedTees = await getTeesByLayoutId(presetLayout.id);
+    state.courseAdd.lockedTees = savedTees.map((t) => t.tee_code);
+    state.courseAdd.selectedTees = [...state.courseAdd.lockedTees];
+    savedTees.forEach((t) => {
+      state.courseAdd.teeMeta[t.tee_code] = {
+        cr: t.cr || '',
+        sr: t.sr || '',
+        total_meters: t.total_meters || '',
+      };
+      (t.hole_distances || []).forEach((dist, idx) => {
+        if (state.courseAdd.holes[idx]) {
+          state.courseAdd.holes[idx].distances[t.tee_code] = dist;
+        }
+      });
+    });
+  }
+  renderCourseAdd();
+}
+
+async function renderCourses() {
+  const main = document.getElementById('app-content');
+  const courses = await getCoursesWithDetails();
+  const q = state.courseSearch.trim().toLowerCase();
+  const filtered = q
+    ? courses.filter((c) => c.name.toLowerCase().includes(q))
+    : courses;
+
+  const listHtml = filtered.length
+    ? filtered.map((c) => `
+        <div class="course-list-item">
+          <p class="course-list-name">🚩 ${c.name}</p>
+          ${c.layouts.map((l) => `
+            <div class="layout-row" data-course-name="${c.name}" data-layout-id="${l.id}">
+              <div class="layout-row-left">
+                <span>${l.layout_name}</span>
+                <span class="hole-badge">${l.hole_count}H</span>
+              </div>
+              <div class="tee-dots-group">
+                ${(l.tees || []).map((t) => {
+                  const info = TEE_CODES[t.tee_code] || TEE_CODES.Jaune;
+                  return `<span class="tee-dot-sm" style="background:${info.color};border-color:${info.border};" title="${info.label}"></span>`;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')
+    : `<p class="card-desc" style="padding:12px 0;">저장된 골프장이 없습니다.</p>`;
+
+  main.innerHTML = `
+    <section class="card">
+      <h2 class="card-title">🚩 골프장 관리</h2>
+      <p class="card-desc">저장된 골프장과 코스를 검색·추가하고 티박스 구성을 관리합니다.</p>
+    </section>
+
+    <section class="card">
+      <label class="field-label" for="search-course-input" style="margin-top:0;">🚩 골프장 추가</label>
+      <input id="search-course-input" class="input" type="text" value="${state.courseSearch}" placeholder="골프장 이름 입력 (입력 시 저장된 구장 자동 검색)" />
+      <div class="course-search-action">
+        <span>일치하는 구장이 없으면 새 골프장으로 추가</span>
+        <button type="button" class="btn-add-sm" id="btn-go-course-add">+ 추가</button>
+      </div>
+    </section>
+
+    <section class="card">
+      ${listHtml}
+    </section>
+  `;
+
+  document.getElementById('search-course-input').oninput = (e) => {
+    state.courseSearch = e.target.value;
+    renderCourses();
+    const el = document.getElementById('search-course-input');
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  };
+
+  document.getElementById('btn-go-course-add').onclick = () => {
+    openCourseAdd(state.courseSearch.trim());
+  };
+
+  main.querySelectorAll('.layout-row').forEach((row) => {
+    row.onclick = async () => {
+      const courseName = row.dataset.courseName;
+      const layoutId = row.dataset.layoutId;
+      const targetCourse = courses.find((c) => c.name === courseName);
+      const targetLayout = targetCourse?.layouts.find((l) => l.id === layoutId);
+      await openCourseAdd(courseName, targetLayout || null);
+    };
+  });
 }
 
 function renderCourseAdd() {
@@ -220,9 +331,8 @@ function renderCourseAdd() {
     </section>
   `;
 
-  // 이벤트 바인딩
   document.getElementById('btn-cancel-course-add').onclick = () => {
-    renderPlaceholder('🚩 골프장 관리', '저장된 골프장과 코스를 검색·추가하는 화면 뼈대입니다.');
+    renderCourses();
   };
 
   document.getElementById('input-course-name').onchange = async (e) => {
@@ -245,12 +355,7 @@ function renderCourseAdd() {
     btn.onclick = async () => {
       const layout = d.savedLayouts.find((l) => l.id === btn.dataset.layoutId);
       if (!layout) return;
-      d.layoutName = layout.layout_name;
-      d.holeCount = layout.hole_count;
-      const savedTees = await getTeesByLayoutId(layout.id);
-      d.lockedTees = savedTees.map((t) => t.tee_code);
-      d.selectedTees = [...new Set([...d.lockedTees, ...d.selectedTees])];
-      renderCourseAdd();
+      await openCourseAdd(d.courseName, layout);
       showToast(`${layout.layout_name} (${layout.hole_count}H) 불러옴`);
     };
   });
@@ -319,8 +424,8 @@ function renderCourseAdd() {
       tees: teesPayload,
       holes: holesToShow.map((h) => ({ hole_number: h.hole_number, par: h.par, hcp: h.hcp })),
     });
-    await refreshSavedLayouts(d.courseName);
     showToast('골프장 정보가 저장되었습니다.');
+    await renderCourses();
   };
 }
 
@@ -335,7 +440,7 @@ function renderTab(tab) {
       renderPlaceholder('📝 스코어 카드', '저장된 라운드 기록 목록 및 상세 기록 화면 뼈대입니다.');
       break;
     case 'courses':
-      renderCourseAdd();
+      renderCourses();
       break;
     case 'companions':
       renderPlaceholder('👥 동반자 관리', '동반자 등록/목록(이름·핸디·출발티·성별) 화면 뼈대입니다.');
@@ -361,7 +466,6 @@ async function initApp() {
   try {
     await openDB();
     await getAllCourses();
-    await refreshSavedLayouts(state.courseAdd.courseName);
     renderTab('courses');
   } catch (err) {
     const errEl = document.getElementById('init-error-msg');
