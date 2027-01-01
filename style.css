@@ -83,6 +83,54 @@ html, body {
   overflow-x: clip;
 }
 
+/* 홈 2x3 타일 그리드 */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.home-tile {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 10px;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(15, 81, 50, 0.05);
+  cursor: pointer;
+  color: var(--text);
+}
+
+.home-tile:active {
+  transform: scale(0.98);
+  background: var(--brand-soft);
+}
+
+.home-tile-icon {
+  font-size: 42px;
+  line-height: 1;
+}
+
+.home-tile-title {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.home-tile-sub {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
 .card {
   width: 100%;
   max-width: 100%;
@@ -419,7 +467,7 @@ input, select, button {
   text-align: right;
 }
 
-/* 하단 6-타일 네비게이션 (전 화면 통일, 왼쪽 끝 = 라운드 시작) */
+/* 하단 6-타일 네비게이션 (홈 화면 왼쪽 끝 = 홈) */
 .bottom-nav {
   position: fixed;
   left: 0;

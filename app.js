@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (골프장 관리 ↔ 골프장 추가 연결 완료)
+// MyGolf Tracker v2 - app.js (홈 2x3 타일 진입 + 골프장 관리 ↔ 골프장 추가 연결 완료)
 import {
   TEE_CODES,
   TEE_ORDER,
@@ -15,7 +15,7 @@ import {
 } from './db.js';
 
 const state = {
-  activeTab: 'courses',
+  activeTab: 'home',
   courseSearch: '',
   courseAdd: createEmptyCourseAdd(''),
 };
@@ -58,6 +58,43 @@ function updateNetworkBadge() {
 function setActiveNav(tab) {
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+}
+
+function renderHome() {
+  const main = document.getElementById('app-content');
+  main.innerHTML = `
+    <section class="home-grid" aria-label="홈 메뉴">
+      <button type="button" class="home-tile" data-nav="round_start">
+        <span class="home-tile-icon">⛳</span>
+        <span class="home-tile-title">라운드 시작</span>
+      </button>
+      <button type="button" class="home-tile" data-nav="scorecards">
+        <span class="home-tile-icon">📋</span>
+        <span class="home-tile-title">스코어 카드</span>
+      </button>
+      <button type="button" class="home-tile" data-nav="courses">
+        <span class="home-tile-icon">🚩</span>
+        <span class="home-tile-title">골프장 정보</span>
+      </button>
+      <button type="button" class="home-tile" data-nav="companions">
+        <span class="home-tile-icon">👥</span>
+        <span class="home-tile-title">동반자</span>
+      </button>
+      <button type="button" class="home-tile" data-nav="stats">
+        <span class="home-tile-icon">📊</span>
+        <span class="home-tile-title">통계</span>
+      </button>
+      <button type="button" class="home-tile" data-nav="settings">
+        <span class="home-tile-icon">⚙️</span>
+        <span class="home-tile-title">설정</span>
+        <span class="home-tile-sub">설정, 백업, 동기화, 내 정보</span>
+      </button>
+    </section>
+  `;
+
+  main.querySelectorAll('.home-tile').forEach((tile) => {
+    tile.onclick = () => renderTab(tile.dataset.nav);
   });
 }
 
@@ -433,6 +470,9 @@ function renderTab(tab) {
   state.activeTab = tab;
   setActiveNav(tab);
   switch (tab) {
+    case 'home':
+      renderHome();
+      break;
     case 'round_start':
       renderPlaceholder('⛳ 새 라운드 시작', '골프장/코스/시작 일시/게임 방식/동반자 3명 선택 화면 뼈대입니다.');
       break;
@@ -466,7 +506,7 @@ async function initApp() {
   try {
     await openDB();
     await getAllCourses();
-    renderTab('courses');
+    renderTab('home');
   } catch (err) {
     const errEl = document.getElementById('init-error-msg');
     if (errEl) {
