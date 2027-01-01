@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - app.js (IME 조합 보호 적용: 검색 목록만 부분 갱신, 입력창 리렌더 제거)
+// MyGolf Tracker v2 - app.js (코스명 아래 스코어카드 사진 AI 자동 입력 버튼 추가)
 import {
   TEE_CODES,
   TEE_ORDER,
@@ -384,6 +384,15 @@ function renderCourseAdd() {
 
       <div class="saved-course-links" id="saved-course-links">${savedLinksHtml}</div>
 
+      <div class="ai-scan-bar">
+        <input id="input-scorecard-photo" type="file" accept="image/*" capture="environment" hidden />
+        <button type="button" class="btn-ai-scan" id="btn-ai-scan-scorecard">
+          <span>📷</span>
+          <span>스코어카드 사진으로 AI DB 자동 입력</span>
+        </button>
+        <p class="ai-scan-status" id="ai-scan-status" hidden></p>
+      </div>
+
       ${d.holeCount === 9 ? `
         <div class="tee-gender-row" style="margin-top:8px;">
           <strong>9H 구분:</strong>
@@ -427,6 +436,23 @@ function renderCourseAdd() {
 
   document.getElementById('btn-cancel-course-add').onclick = () => {
     renderCourses();
+  };
+
+  const photoInput = document.getElementById('input-scorecard-photo');
+  const scanBtn = document.getElementById('btn-ai-scan-scorecard');
+  const scanStatus = document.getElementById('ai-scan-status');
+
+  scanBtn.onclick = () => {
+    photoInput.value = '';
+    photoInput.click();
+  };
+
+  photoInput.onchange = () => {
+    const file = photoInput.files && photoInput.files[0];
+    if (!file) return;
+    scanStatus.textContent = `선택된 사진: ${file.name} (AI 파싱 연동 대기 중)`;
+    scanStatus.hidden = false;
+    showToast('스코어카드 사진이 선택되었습니다. (AI 연동 예정)');
   };
 
   const courseNameInput = document.getElementById('input-course-name');

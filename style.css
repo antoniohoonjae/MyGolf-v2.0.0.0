@@ -207,6 +207,41 @@ input, select, button {
   gap: 8px;
 }
 
+.ai-scan-bar {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-ai-scan {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1.5px dashed var(--brand);
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.btn-ai-scan:active {
+  background: #D3ECE0;
+}
+
+.ai-scan-status {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+}
+
 .course-search-action {
   display: flex;
   align-items: center;
