@@ -1,9 +1,40 @@
-// MyGolf Tracker v2 - db.js (IndexedDB v2 스키마 뼈대)
+// MyGolf Tracker v2 - db.js (IndexedDB v2 스키마 + 프로필/가방 저장 지원)
 
 const DB_NAME = 'MyGolfTrackerV2';
 const DB_VERSION = 1;
 
 let dbInstance = null;
+
+function normalizeGenderScope(genderScope) {
+  const g = String(genderScope ?? 'U').trim().toUpperCase();
+  return ['M', 'F', 'U'].includes(g) ? g : 'U';
+}
+
+function normalizeTeeCodeNum(teeCode) {
+  if (typeof teeCode === 'number' && teeCode >= 1 && teeCode <= 7) return teeCode;
+  const s = String(teeCode ?? '').trim();
+  if (/^[1-7]$/.test(s)) return Number(s);
+  const map = {
+    noir: 1, blanc: 2, jaune: 3, bleu: 4, rouge: 5, violet: 6, orange: 7,
+  };
+  return map[s.toLowerCase()] || 3;
+}
+
+function normalizeNumberOrEmpty(val) {
+  if (val === '' || val === null || val === undefined) return '';
+  const n = Number(val);
+  return Number.isFinite(n) ? n : '';
+}
+
+export function normalizeSearchText(str = '') {
+  return String(str)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
+    .toLowerCase()
+    .trim();
+}
 
 export function openDB() {
   if (dbInstance) return Promise.resolve(dbInstance);
@@ -50,6 +81,46 @@ export function openDB() {
   });
 }
 
+export async function getUserProfile() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('user_profile', 'readonly');
+    const req = tx.objectStore('user_profile').get('me');
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveUserProfile(profile) {
+  const db = await openDB();
+  const now = new Date().toISOString();
+  const record = {
+    id: 'me',
+    name: String(profile?.name ?? '').trim(),
+    handicapGross: normalizeNumberOrEmpty(profile?.handicapGross),
+    defaultTeeCode: normalizeTeeCodeNum(profile?.defaultTeeCode ?? 3),
+    gender: ['M', 'F'].includes(String(profile?.gender ?? '').toUpperCase())
+      ? String(profile.gender).toUpperCase()
+      : 'M',
+    clubs: Array.isArray(profile?.clubs) ? profile.clubs.map((c, idx) => ({
+      id: c.id || `club_${idx + 1}`,
+      code: String(c.code ?? '').trim(),
+      name: String(c.name ?? '').trim(),
+      model: String(c.model ?? '').trim(),
+      carry: normalizeNumberOrEmpty(c.carry),
+      owned: Boolean(c.owned ?? c.inBag ?? true),
+      inBag: Boolean(c.owned ?? true) && Boolean(c.inBag),
+    })) : [],
+    updated_at: now,
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('user_profile', 'readwrite');
+    tx.objectStore('user_profile').put(record);
+    tx.oncomplete = () => resolve(record);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getAllCourses() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -62,7 +133,8 @@ export async function getAllCourses() {
 
 export async function getLayoutsByCourseName(courseName) {
   const courses = await getAllCourses();
-  const target = courses.find((c) => c.name.trim().toLowerCase() === courseName.trim().toLowerCase());
+  const targetNorm = normalizeSearchText(courseName);
+  const target = courses.find((c) => normalizeSearchText(c.name) === targetNorm);
   if (!target) return [];
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -103,14 +175,17 @@ export async function getCoursesWithDetails() {
 export async function saveCourseBundle({ courseName, layoutName, holeCount, segmentRole, tees, holes }) {
   const db = await openDB();
   const now = new Date().toISOString();
-  const courseId = 'course_' + courseName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  const layoutId = courseId + '__' + layoutName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_') + '__' + holeCount;
+  const normCourse = normalizeSearchText(courseName).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const normLayout = normalizeSearchText(layoutName).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const courseId = 'course_' + normCourse;
+  const layoutId = courseId + '__' + normLayout + '__' + holeCount;
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['courses', 'course_layouts', 'course_tees', 'course_holes'], 'readwrite');
     tx.objectStore('courses').put({
       id: courseId,
       name: courseName.trim(),
+      name_normalized: normalizeSearchText(courseName),
       country: 'FR',
       source_type: 'user',
       created_by: 'local-user',
@@ -127,15 +202,17 @@ export async function saveCourseBundle({ courseName, layoutName, holeCount, segm
 
     const teeStore = tx.objectStore('course_tees');
     tees.forEach((t) => {
+      const teeCode = normalizeTeeCodeNum(t.tee_code);
+      const genderScope = normalizeGenderScope(t.gender_scope);
       teeStore.put({
-        id: `${layoutId}__${t.tee_code}`,
+        id: `${layoutId}__${teeCode}__${genderScope}`,
         layout_id: layoutId,
-        tee_code: t.tee_code,
-        gender_scope: t.gender_scope,
-        cr: t.cr,
-        sr: t.sr,
-        total_meters: t.total_meters,
-        hole_distances: t.hole_distances,
+        tee_code: teeCode,
+        gender_scope: genderScope,
+        cr: normalizeNumberOrEmpty(t.cr),
+        sr: normalizeNumberOrEmpty(t.sr),
+        total_meters: normalizeNumberOrEmpty(t.total_meters),
+        hole_distances: (t.hole_distances || []).map(normalizeNumberOrEmpty),
         updated_at: now,
       });
     });
@@ -145,9 +222,9 @@ export async function saveCourseBundle({ courseName, layoutName, holeCount, segm
       holeStore.put({
         id: `${layoutId}__h${h.hole_number}`,
         layout_id: layoutId,
-        hole_number: h.hole_number,
-        par: h.par,
-        hcp: h.hcp,
+        hole_number: Number(h.hole_number),
+        par: normalizeNumberOrEmpty(h.par),
+        hcp: normalizeNumberOrEmpty(h.hcp),
       });
     });
 

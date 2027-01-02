@@ -1,17 +1,24 @@
-// MyGolf Tracker v2 - app.js (TEE_ORDER 정렬 + 9홀 높이 제한 세로 스크롤)
+// MyGolf Tracker v2 - app.js (TEE_ORDER 정렬 + 9홀 높이 제한 세로 스크롤 + 내 정보/가방 설정)
 import {
   TEE_CODES,
   TEE_ORDER,
   TEE_GENDER_CODES,
   COURSE_SEGMENT_CODES,
+  DEFAULT_BAG_CLUBS,
+  normalizeTeeCode,
+  normalizeGenderScope,
+  makeTeeVariantKey,
 } from './codes.js';
 import {
   openDB,
+  normalizeSearchText,
   getAllCourses,
   getLayoutsByCourseName,
   getTeesByLayoutId,
   getCoursesWithDetails,
   saveCourseBundle,
+  getUserProfile,
+  saveUserProfile,
 } from './db.js';
 
 const state = {
@@ -19,10 +26,25 @@ const state = {
   settingsSubTab: 'settings',
   courseSearch: '',
   courseAdd: createEmptyCourseAdd(''),
+  profile: null,
+  newClub: { code: '', name: '', model: '', carry: '' },
 };
 
+function createDefaultProfile() {
+  return {
+    name: '',
+    handicapGross: '',
+    defaultTeeCode: 3,
+    gender: 'M',
+    clubs: DEFAULT_BAG_CLUBS.map((c, idx) => ({
+      id: `club_${idx + 1}`,
+      ...c,
+    })),
+  };
+}
+
 function sortTeesByOrder(tees) {
-  const set = new Set(tees || []);
+  const set = new Set((tees || []).map(normalizeTeeCode));
   return TEE_ORDER.filter((code) => set.has(code));
 }
 
@@ -67,6 +89,14 @@ function setActiveNav(tab) {
   });
 }
 
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function renderHome() {
   const main = document.getElementById('app-content');
   main.innerHTML = `
@@ -99,19 +129,210 @@ function renderEmptyPage({ title, backTab = null, backLabel = '', actionBtn = nu
   if (actionBtn) document.getElementById('btn-empty-action').onclick = actionBtn.onClick;
 }
 
-function renderSettingsEmpty() {
+async function ensureProfileLoaded() {
+  if (state.profile) return state.profile;
+  const saved = await getUserProfile();
+  if (saved) {
+    state.profile = {
+      ...createDefaultProfile(),
+      ...saved,
+      clubs: Array.isArray(saved.clubs) && saved.clubs.length
+        ? saved.clubs.map((c, idx) => ({
+            id: c.id || `club_${idx + 1}`,
+            code: c.code || '',
+            name: c.name || '',
+            model: c.model || '',
+            carry: c.carry ?? '',
+            owned: c.owned !== undefined ? Boolean(c.owned) : true,
+            inBag: c.owned === false ? false : Boolean(c.inBag),
+          }))
+        : createDefaultProfile().clubs,
+    };
+  } else {
+    state.profile = createDefaultProfile();
+  }
+  return state.profile;
+}
+
+async function renderSettings() {
   const main = document.getElementById('app-content');
   const isSettings = state.settingsSubTab === 'settings';
+
+  if (isSettings) {
+    main.innerHTML = `
+      <div class="seg-tabs">
+        <button type="button" class="seg-tab-btn active" data-sub="settings">⚙️ 설정</button>
+        <button type="button" class="seg-tab-btn" data-sub="profile">👤 내 정보</button>
+      </div>
+      <section class="card empty-page-card"><h2 class="card-title">⚙️ 설정</h2></section>
+    `;
+    main.querySelectorAll('.seg-tab-btn').forEach((btn) => {
+      btn.onclick = () => { state.settingsSubTab = btn.dataset.sub; renderSettings(); };
+    });
+    return;
+  }
+
+  const p = await ensureProfileLoaded();
+  const ownedCount = p.clubs.filter((c) => c.owned).length;
+  const inBagCount = p.clubs.filter((c) => c.owned && c.inBag).length;
+
+  const teeOptionsHtml = TEE_ORDER.map((code) => {
+    const t = TEE_CODES[code];
+    return `<option value="${code}" ${Number(p.defaultTeeCode) === code ? 'selected' : ''}>${t.ko} (${t.label})</option>`;
+  }).join('');
+
+  const clubsHtml = p.clubs.map((club, idx) => `
+    <div class="bag-club-row" data-club-id="${escapeHtml(club.id)}">
+      <label class="bag-flag-label" title="보유 여부">
+        <input type="checkbox" class="club-owned-chk" data-idx="${idx}" ${club.owned ? 'checked' : ''} />
+        <span>보유</span>
+      </label>
+      <label class="bag-flag-label" title="이번 라운드 가방에 챙긴 클럽">
+        <input type="checkbox" class="club-bag-chk" data-idx="${idx}" ${club.owned && club.inBag ? 'checked' : ''} ${!club.owned ? 'disabled' : ''} />
+        <span>가방</span>
+      </label>
+      <input type="text" class="mini-input club-code-input" data-idx="${idx}" value="${escapeHtml(club.code)}" placeholder="코드" style="width:54px;" />
+      <input type="text" class="input club-model-input" data-idx="${idx}" value="${escapeHtml(club.model || club.name)}" placeholder="모델명 (예: Ping G430)" style="flex:1;min-width:0;" />
+      <input type="number" inputmode="numeric" class="mini-input club-carry-input" data-idx="${idx}" value="${club.carry === '' ? '' : Number(club.carry)}" placeholder="m" style="width:62px;" />
+      <button type="button" class="btn-outline club-remove-btn" data-idx="${idx}" aria-label="클럽 삭제">×</button>
+    </div>
+  `).join('');
+
   main.innerHTML = `
     <div class="seg-tabs">
-      <button type="button" class="seg-tab-btn ${isSettings ? 'active' : ''}" data-sub="settings">⚙️ 설정</button>
-      <button type="button" class="seg-tab-btn ${!isSettings ? 'active' : ''}" data-sub="profile">👤 내 정보</button>
+      <button type="button" class="seg-tab-btn" data-sub="settings">⚙️ 설정</button>
+      <button type="button" class="seg-tab-btn active" data-sub="profile">👤 내 정보</button>
     </div>
-    <section class="card empty-page-card"><h2 class="card-title">${isSettings ? '⚙️ 설정' : '👤 내 정보'}</h2></section>
+
+    <section class="card">
+      <div class="card-header-row">
+        <h2 class="card-title">👤 내 프로필 &amp; 기본 핸디캡</h2>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="profile-name">이름</label>
+          <input id="profile-name" class="input" type="text" autocomplete="off" value="${escapeHtml(p.name)}" placeholder="이름 입력" />
+        </div>
+        <div>
+          <label class="field-label" for="profile-handicap">핸디캡 (총타수 기준)</label>
+          <input id="profile-handicap" class="input" type="number" inputmode="numeric" value="${p.handicapGross === '' ? '' : Number(p.handicapGross)}" placeholder="예: 100" />
+        </div>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="profile-default-tee">기본 티박스</label>
+          <select id="profile-default-tee" class="select">${teeOptionsHtml}</select>
+        </div>
+        <div>
+          <label class="field-label" for="profile-gender">성별</label>
+          <select id="profile-gender" class="select">
+            <option value="M" ${p.gender === 'M' ? 'selected' : ''}>남성 (M)</option>
+            <option value="F" ${p.gender === 'F' ? 'selected' : ''}>여성 (F)</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" class="btn-primary" id="btn-save-profile" style="margin-top:12px;">내 정보 저장</button>
+    </section>
+
+    <section class="card">
+      <div class="card-header-row">
+        <h2 class="card-title">🎒 내 가방 설정</h2>
+        <span class="hole-badge" id="bag-counts-badge">보유 ${ownedCount}개 / 가방 ${inBagCount}개</span>
+      </div>
+      <p class="card-desc">보유한 클럽을 관리하고, 이번 라운드에 챙겨 나온(가방) 클럽을 체크하세요.</p>
+      <div class="bag-club-list" id="bag-club-list">${clubsHtml}</div>
+      <div class="bag-add-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+        <input id="new-club-code" class="mini-input" type="text" placeholder="코드(예: 4U)" value="${escapeHtml(state.newClub.code)}" style="width:68px;" />
+        <input id="new-club-model" class="input" type="text" placeholder="모델명 (예: Ping G430 4U)" value="${escapeHtml(state.newClub.model)}" style="flex:1;min-width:120px;" />
+        <input id="new-club-carry" class="mini-input" type="number" inputmode="numeric" placeholder="거리(m)" value="${escapeHtml(state.newClub.carry)}" style="width:76px;" />
+        <button type="button" class="btn-outline" id="btn-add-club">+ 추가</button>
+      </div>
+      <button type="button" class="btn-primary" id="btn-save-bag" style="margin-top:12px;">가방 설정 저장</button>
+    </section>
   `;
+
   main.querySelectorAll('.seg-tab-btn').forEach((btn) => {
-    btn.onclick = () => { state.settingsSubTab = btn.dataset.sub; renderSettingsEmpty(); };
+    btn.onclick = () => { state.settingsSubTab = btn.dataset.sub; renderSettings(); };
   });
+
+  const syncProfileInputs = () => {
+    p.name = document.getElementById('profile-name').value;
+    p.handicapGross = document.getElementById('profile-handicap').value;
+    p.defaultTeeCode = normalizeTeeCode(document.getElementById('profile-default-tee').value);
+    p.gender = document.getElementById('profile-gender').value === 'F' ? 'F' : 'M';
+  };
+
+  const updateBagBadge = () => {
+    const owned = p.clubs.filter((c) => c.owned).length;
+    const bag = p.clubs.filter((c) => c.owned && c.inBag).length;
+    const badge = document.getElementById('bag-counts-badge');
+    if (badge) badge.textContent = `보유 ${owned}개 / 가방 ${bag}개`;
+  };
+
+  main.querySelectorAll('.club-owned-chk').forEach((chk) => {
+    chk.onchange = (e) => {
+      const idx = Number(e.target.dataset.idx);
+      p.clubs[idx].owned = e.target.checked;
+      if (!e.target.checked) p.clubs[idx].inBag = false;
+      renderSettings();
+    };
+  });
+
+  main.querySelectorAll('.club-bag-chk').forEach((chk) => {
+    chk.onchange = (e) => {
+      const idx = Number(e.target.dataset.idx);
+      p.clubs[idx].inBag = p.clubs[idx].owned && e.target.checked;
+      updateBagBadge();
+    };
+  });
+
+  main.querySelectorAll('.club-code-input').forEach((inp) => {
+    inp.oninput = (e) => { p.clubs[Number(e.target.dataset.idx)].code = e.target.value; };
+  });
+  main.querySelectorAll('.club-model-input').forEach((inp) => {
+    inp.oninput = (e) => {
+      const idx = Number(e.target.dataset.idx);
+      p.clubs[idx].model = e.target.value;
+      p.clubs[idx].name = e.target.value;
+    };
+  });
+  main.querySelectorAll('.club-carry-input').forEach((inp) => {
+    inp.oninput = (e) => { p.clubs[Number(e.target.dataset.idx)].carry = e.target.value; };
+  });
+  main.querySelectorAll('.club-remove-btn').forEach((btn) => {
+    btn.onclick = (e) => {
+      p.clubs.splice(Number(e.target.dataset.idx), 1);
+      renderSettings();
+    };
+  });
+
+  document.getElementById('btn-add-club').onclick = () => {
+    const code = document.getElementById('new-club-code').value.trim();
+    const model = document.getElementById('new-club-model').value.trim();
+    const carry = document.getElementById('new-club-carry').value.trim();
+    if (!code && !model) { showToast('클럽 코드나 모델명을 입력해 주세요.'); return; }
+    p.clubs.push({
+      id: `club_${Date.now()}`,
+      code: code || model,
+      name: model || code,
+      model: model || code,
+      carry: carry === '' ? '' : Number(carry),
+      owned: true,
+      inBag: true,
+    });
+    state.newClub = { code: '', name: '', model: '', carry: '' };
+    renderSettings();
+  };
+
+  const persistAll = async (toastMsg) => {
+    syncProfileInputs();
+    const saved = await saveUserProfile(p);
+    state.profile = saved;
+    showToast(toastMsg);
+  };
+
+  document.getElementById('btn-save-profile').onclick = () => persistAll('내 프로필이 저장되었습니다.');
+  document.getElementById('btn-save-bag').onclick = () => persistAll('내 가방 설정이 저장되었습니다.');
 }
 
 async function refreshSavedLayouts(courseName) {
@@ -130,12 +351,29 @@ async function openCourseAdd(courseName = '', presetLayout = null) {
     state.courseAdd.holeCount = presetLayout.hole_count;
     state.courseAdd.segmentRole = presetLayout.segment_role || (presetLayout.hole_count === 9 ? 'ALLER' : 'FULL');
     const savedTees = await getTeesByLayoutId(presetLayout.id);
+    const gendersPresent = new Set(savedTees.map((t) => normalizeGenderScope(t.gender_scope)));
+    if (gendersPresent.has('M')) state.courseAdd.genderScope = 'M';
+    else if (gendersPresent.has('F')) state.courseAdd.genderScope = 'F';
+    else state.courseAdd.genderScope = 'U';
+
     state.courseAdd.lockedTees = sortTeesByOrder(savedTees.map((t) => t.tee_code));
     state.courseAdd.selectedTees = [...state.courseAdd.lockedTees];
     savedTees.forEach((t) => {
-      state.courseAdd.teeMeta[t.tee_code] = { cr: t.cr || '', sr: t.sr || '', total_meters: t.total_meters || '' };
+      const code = normalizeTeeCode(t.tee_code);
+      const g = normalizeGenderScope(t.gender_scope);
+      const vKey = makeTeeVariantKey(code, g);
+      state.courseAdd.teeMeta[vKey] = {
+        cr: t.cr ?? '',
+        sr: t.sr ?? '',
+        total_meters: t.total_meters ?? '',
+      };
       (t.hole_distances || []).forEach((dist, idx) => {
-        if (state.courseAdd.holes[idx]) state.courseAdd.holes[idx].distances[t.tee_code] = dist;
+        if (state.courseAdd.holes[idx]) {
+          state.courseAdd.holes[idx].distances[vKey] = dist;
+          if (g === state.courseAdd.genderScope) {
+            state.courseAdd.holes[idx].distances[code] = dist;
+          }
+        }
       });
     });
   }
@@ -143,8 +381,8 @@ async function openCourseAdd(courseName = '', presetLayout = null) {
 }
 
 function buildCourseListHtml(courses, query) {
-  const q = query.trim().toLowerCase();
-  const filtered = q ? courses.filter((c) => c.name.toLowerCase().includes(q)) : courses;
+  const q = normalizeSearchText(query);
+  const filtered = q ? courses.filter((c) => normalizeSearchText(c.name).includes(q)) : courses;
   if (!filtered.length) return `<p class="card-desc" style="padding:12px 0;">저장된 골프장이 없습니다.</p>`;
   return filtered.map((c) => `
     <div class="course-list-item">
@@ -154,7 +392,7 @@ function buildCourseListHtml(courses, query) {
           <div class="layout-row-left"><span>${l.layout_name}</span><span class="hole-badge">${l.hole_count}H</span></div>
           <div class="tee-dots-group">
             ${sortTeesByOrder((l.tees || []).map((t) => t.tee_code)).map((code) => {
-              const info = TEE_CODES[code] || TEE_CODES.Jaune;
+              const info = TEE_CODES[code] || TEE_CODES[3];
               return `<span class="tee-dot-sm" style="background:${info.color};border-color:${info.border};" title="${info.label}"></span>`;
             }).join('')}
           </div>
@@ -207,6 +445,7 @@ function renderCourseAdd() {
   const activeHoleCount = Number(d.holeCount) === 9 ? 9 : 18;
   const holesToShow = d.holes.slice(0, activeHoleCount);
   const orderedTees = sortTeesByOrder(d.selectedTees);
+  const activeGender = normalizeGenderScope(d.genderScope);
 
   const savedLinksHtml = d.savedLayouts.length
     ? d.savedLayouts.map((l) => `<button type="button" class="course-chip-link" data-layout-id="${l.id}">${l.layout_name} (${l.hole_count}H)</button>`).join('')
@@ -227,10 +466,11 @@ function renderCourseAdd() {
 
   const teeMetaHtml = orderedTees.map((code) => {
     const t = TEE_CODES[code];
-    const meta = d.teeMeta[code] || { cr: '', sr: '', total_meters: '' };
+    const vKey = makeTeeVariantKey(code, activeGender);
+    const meta = d.teeMeta[vKey] || { cr: '', sr: '', total_meters: '' };
     return `
       <div class="tee-meta-row">
-        <div class="tee-meta-name"><span class="tee-dot-sm" style="background:${t.color};border-color:${t.border};"></span><span>${t.label}</span></div>
+        <div class="tee-meta-name"><span class="tee-dot-sm" style="background:${t.color};border-color:${t.border};"></span><span>${t.label} (${activeGender})</span></div>
         <input type="number" step="0.1" inputmode="decimal" class="mini-input meta-input" data-tee="${code}" data-field="cr" placeholder="CR" value="${meta.cr}" />
         <input type="number" inputmode="numeric" class="mini-input meta-input" data-tee="${code}" data-field="sr" placeholder="SR" value="${meta.sr}" />
         <input type="number" inputmode="numeric" class="mini-input meta-input" data-tee="${code}" data-field="total_meters" placeholder="총거리(m)" value="${meta.total_meters}" />
@@ -256,7 +496,11 @@ function renderCourseAdd() {
   const scrollRowsHtml = holesToShow.map((h) => `
     <div class="hole-grid-row">
       ${orderedTees.length
-        ? orderedTees.map((code) => `<div class="cell-dist"><input type="number" inputmode="numeric" class="mini-input dist-input" data-hole="${h.hole_number}" data-tee="${code}" value="${(h.distances && h.distances[code]) || ''}" /></div>`).join('')
+        ? orderedTees.map((code) => {
+            const vKey = makeTeeVariantKey(code, activeGender);
+            const val = (h.distances && (h.distances[vKey] ?? h.distances[code])) || '';
+            return `<div class="cell-dist"><input type="number" inputmode="numeric" class="mini-input dist-input" data-hole="${h.hole_number}" data-tee="${code}" value="${val}" /></div>`;
+          }).join('')
         : `<div class="cell-dist" style="width:auto;flex:1;"></div>`}
     </div>
   `).join('');
@@ -345,34 +589,78 @@ function renderCourseAdd() {
     };
   });
   main.querySelectorAll('input[name="segment-role"]').forEach((r) => { r.onchange = (e) => { d.segmentRole = e.target.value; }; });
-  main.querySelectorAll('input[name="tee-gender"]').forEach((r) => { r.onchange = (e) => { d.genderScope = e.target.value; }; });
+  main.querySelectorAll('input[name="tee-gender"]').forEach((r) => {
+    r.onchange = (e) => {
+      d.genderScope = normalizeGenderScope(e.target.value);
+      renderCourseAdd();
+    };
+  });
   main.querySelectorAll('.tee-check').forEach((chk) => {
     chk.onchange = (e) => {
-      const code = e.target.dataset.tee;
+      const code = normalizeTeeCode(e.target.dataset.tee);
       if (e.target.checked) {
         if (!d.selectedTees.includes(code)) { d.selectedTees.push(code); d.selectedTees = sortTeesByOrder(d.selectedTees); }
-        if (!d.teeMeta[code]) d.teeMeta[code] = { cr: '', sr: '', total_meters: '' };
+        const vKey = makeTeeVariantKey(code, activeGender);
+        if (!d.teeMeta[vKey]) d.teeMeta[vKey] = { cr: '', sr: '', total_meters: '' };
       } else {
         d.selectedTees = d.selectedTees.filter((c) => c !== code);
       }
       renderCourseAdd();
     };
   });
-  main.querySelectorAll('.meta-input').forEach((inp) => { inp.oninput = (e) => { const { tee, field } = e.target.dataset; if (!d.teeMeta[tee]) d.teeMeta[tee] = { cr: '', sr: '', total_meters: '' }; d.teeMeta[tee][field] = e.target.value; }; });
-  main.querySelectorAll('.hole-meta-input').forEach((inp) => { inp.oninput = (e) => { const holeIdx = Number(e.target.dataset.hole) - 1; d.holes[holeIdx][e.target.dataset.field] = e.target.value; }; });
-  main.querySelectorAll('.dist-input').forEach((inp) => { inp.oninput = (e) => { const holeIdx = Number(e.target.dataset.hole) - 1; d.holes[holeIdx].distances[e.target.dataset.tee] = e.target.value; }; });
+  main.querySelectorAll('.meta-input').forEach((inp) => {
+    inp.oninput = (e) => {
+      const code = normalizeTeeCode(e.target.dataset.tee);
+      const field = e.target.dataset.field;
+      const vKey = makeTeeVariantKey(code, activeGender);
+      if (!d.teeMeta[vKey]) d.teeMeta[vKey] = { cr: '', sr: '', total_meters: '' };
+      d.teeMeta[vKey][field] = e.target.value;
+    };
+  });
+  main.querySelectorAll('.hole-meta-input').forEach((inp) => {
+    inp.oninput = (e) => {
+      const holeIdx = Number(e.target.dataset.hole) - 1;
+      d.holes[holeIdx][e.target.dataset.field] = e.target.value;
+    };
+  });
+  main.querySelectorAll('.dist-input').forEach((inp) => {
+    inp.oninput = (e) => {
+      const holeIdx = Number(e.target.dataset.hole) - 1;
+      const code = normalizeTeeCode(e.target.dataset.tee);
+      const vKey = makeTeeVariantKey(code, activeGender);
+      d.holes[holeIdx].distances[vKey] = e.target.value;
+      d.holes[holeIdx].distances[code] = e.target.value;
+    };
+  });
 
   document.getElementById('btn-save-course').onclick = async () => {
     if (!d.courseName.trim() || !d.layoutName.trim()) { showToast('골프장명과 코스명을 입력해 주세요.'); return; }
-    const teesPayload = sortTeesByOrder(d.selectedTees).map((code) => ({
-      tee_code: code,
-      gender_scope: d.genderScope,
-      cr: d.teeMeta[code]?.cr || '',
-      sr: d.teeMeta[code]?.sr || '',
-      total_meters: d.teeMeta[code]?.total_meters || '',
-      hole_distances: holesToShow.map((h) => h.distances[code] || ''),
-    }));
-    await saveCourseBundle({ courseName: d.courseName, layoutName: d.layoutName, holeCount: d.holeCount, segmentRole: d.segmentRole, tees: teesPayload, holes: holesToShow.map((h) => ({ hole_number: h.hole_number, par: h.par, hcp: h.hcp })) });
+    const teesPayload = [];
+    sortTeesByOrder(d.selectedTees).forEach((code) => {
+      const variants = ['M', 'F', 'U'].filter((g) => Boolean(d.teeMeta[makeTeeVariantKey(code, g)]));
+      const gendersToSave = variants.length ? variants : [activeGender];
+      gendersToSave.forEach((g) => {
+        const vKey = makeTeeVariantKey(code, g);
+        const meta = d.teeMeta[vKey] || { cr: '', sr: '', total_meters: '' };
+        teesPayload.push({
+          tee_code: code,
+          gender_scope: g,
+          cr: meta.cr ?? '',
+          sr: meta.sr ?? '',
+          total_meters: meta.total_meters ?? '',
+          hole_distances: holesToShow.map((h) => h.distances[vKey] ?? h.distances[code] ?? ''),
+        });
+      });
+    });
+
+    await saveCourseBundle({
+      courseName: d.courseName,
+      layoutName: d.layoutName,
+      holeCount: d.holeCount,
+      segmentRole: d.segmentRole,
+      tees: teesPayload,
+      holes: holesToShow.map((h) => ({ hole_number: h.hole_number, par: h.par, hcp: h.hcp })),
+    });
     showToast('골프장 정보가 저장되었습니다.');
     await renderCourses();
   };
@@ -389,7 +677,7 @@ function renderTab(tab) {
     case 'courses': renderCourses(); break;
     case 'companions': renderEmptyPage({ title: '👥 동반자 관리' }); break;
     case 'stats': renderEmptyPage({ title: '📊 통계' }); break;
-    case 'settings': renderSettingsEmpty(); break;
+    case 'settings': renderSettings(); break;
   }
 }
 
@@ -403,6 +691,7 @@ async function initApp() {
   try {
     await openDB();
     await getAllCourses();
+    await ensureProfileLoaded();
     renderTab('home');
   } catch (err) {
     const errEl = document.getElementById('init-error-msg');
