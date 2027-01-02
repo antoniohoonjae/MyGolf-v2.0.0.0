@@ -6,6 +6,7 @@ import {
   COURSE_SEGMENT_CODES,
   CLUB_TYPES,
   CLUB_TYPE_MAP,
+  formatClubDisplayName,
   formatClubDisplayCode,
   normalizeTeeCode,
   normalizeGenderScope,
@@ -98,15 +99,18 @@ function escapeHtml(str = '') {
 
 function inferClubTypeAndNumber(club) {
   if (club.type && CLUB_TYPE_MAP[String(club.type).toUpperCase()]) {
+    const t = String(club.type).toUpperCase();
     return {
-      type: String(club.type).toUpperCase(),
-      number: String(club.number ?? ''),
+      type: t,
+      number: CLUB_TYPE_MAP[t].needsNumber ? String(club.number ?? '') : '',
     };
   }
   const code = String(club.code || '').trim().toUpperCase();
   if (CLUB_TYPE_MAP[code]) return { type: code, number: '' };
   const m = code.match(/^(\d+(?:\.\d+)?)\s*(W|U|I|WG)$/);
   if (m) return { type: m[2], number: m[1] };
+  const deg = code.match(/^(\d+(?:\.\d+)?)\s*°?$/);
+  if (deg) return { type: 'WG', number: deg[1] };
   return { type: '', number: '' };
 }
 
@@ -220,7 +224,8 @@ async function renderSettings() {
   const clubsHtml = p.clubs.length
     ? p.clubs.map((club, idx) => {
         const typeInfo = CLUB_TYPE_MAP[club.type];
-        const showNum = Boolean(typeInfo?.needsNumber);
+        const canNumber = Boolean(typeInfo?.needsNumber);
+        const labelText = formatClubDisplayName(club.type, club.number);
         return `
       <div class="bag-club-row" data-club-id="${escapeHtml(club.id)}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
         <label class="bag-flag-label" title="보유 여부">
@@ -231,12 +236,11 @@ async function renderSettings() {
           <input type="checkbox" class="club-bag-chk" data-idx="${idx}" ${club.owned && club.inBag ? 'checked' : ''} ${!club.owned ? 'disabled' : ''} />
           <span>가방</span>
         </label>
-        <select class="select club-type-select" data-idx="${idx}" style="width:128px;min-width:0;padding:4px 6px;">
+        <select class="select club-type-select" data-idx="${idx}" style="width:136px;min-width:0;padding:4px 6px;">
           ${buildClubTypeOptionsHtml(club.type)}
         </select>
-        ${showNum
-          ? `<input type="text" inputmode="decimal" class="mini-input club-number-input" data-idx="${idx}" value="${escapeHtml(club.number)}" placeholder="${escapeHtml(typeInfo.placeholder || '번호')}" style="width:66px;" />`
-          : ''}
+        <input type="number" inputmode="decimal" step="0.5" class="mini-input club-number-input" data-idx="${idx}" value="${escapeHtml(club.number)}" placeholder="${escapeHtml(typeInfo?.placeholder || '-')}" ${canNumber ? '' : 'disabled'} style="width:78px;" />
+        <span class="hole-badge club-label-badge">${escapeHtml(labelText || '-')}</span>
         <input type="text" class="input club-model-input" data-idx="${idx}" value="${escapeHtml(club.model || club.name)}" placeholder="모델명" style="flex:1;min-width:100px;" />
         <input type="number" inputmode="numeric" class="mini-input club-carry-input" data-idx="${idx}" value="${club.carry === '' ? '' : Number(club.carry)}" placeholder="m" style="width:62px;" />
         <button type="button" class="btn-outline club-remove-btn" data-idx="${idx}" aria-label="클럽 삭제">×</button>
@@ -246,7 +250,8 @@ async function renderSettings() {
     : `<p class="card-desc" style="padding:8px 0;">등록된 클럽이 없습니다. 아래에서 클럽을 추가하세요.</p>`;
 
   const newClubTypeInfo = CLUB_TYPE_MAP[state.newClub.type];
-  const showNewClubNumber = Boolean(newClubTypeInfo?.needsNumber);
+  const canNewClubNumber = Boolean(newClubTypeInfo?.needsNumber);
+  const newClubPreview = formatClubDisplayName(state.newClub.type, state.newClub.number);
 
   main.innerHTML = `
     <div class="seg-tabs">
@@ -293,10 +298,11 @@ async function renderSettings() {
       <p class="card-desc">보유한 클럽을 관리하고, 이번 라운드에 챙겨 나온(가방) 클럽을 체크하세요.</p>
       <div class="bag-club-list" id="bag-club-list">${clubsHtml}</div>
       <div class="bag-add-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;">
-        <select id="new-club-type" class="select" style="width:140px;min-width:0;padding:4px 6px;">
+        <select id="new-club-type" class="select" style="width:146px;min-width:0;padding:4px 6px;">
           ${buildClubTypeOptionsHtml(state.newClub.type)}
         </select>
-        <input id="new-club-number" class="mini-input" type="text" inputmode="decimal" placeholder="${escapeHtml(newClubTypeInfo?.placeholder || '번호')}" value="${escapeHtml(state.newClub.number)}" style="width:72px;${showNewClubNumber ? '' : 'display:none;'}" />
+        <input id="new-club-number" class="mini-input" type="number" inputmode="decimal" step="0.5" placeholder="${escapeHtml(newClubTypeInfo?.placeholder || '-')}" value="${escapeHtml(state.newClub.number)}" ${canNewClubNumber ? '' : 'disabled'} style="width:92px;" />
+        <span class="hole-badge" id="new-club-preview">${escapeHtml(newClubPreview || '-')}</span>
         <input id="new-club-model" class="input" type="text" placeholder="모델명" value="${escapeHtml(state.newClub.model)}" style="flex:1;min-width:110px;" />
         <input id="new-club-carry" class="mini-input" type="number" inputmode="numeric" placeholder="거리(m)" value="${escapeHtml(state.newClub.carry)}" style="width:72px;" />
         <button type="button" class="btn-outline" id="btn-add-club">+ 추가</button>
@@ -358,6 +364,9 @@ async function renderSettings() {
       const idx = Number(e.target.dataset.idx);
       p.clubs[idx].number = e.target.value;
       p.clubs[idx].code = formatClubDisplayCode(p.clubs[idx].type, e.target.value);
+      const row = e.target.closest('.bag-club-row');
+      const badge = row?.querySelector('.club-label-badge');
+      if (badge) badge.textContent = formatClubDisplayName(p.clubs[idx].type, p.clubs[idx].number) || '-';
     };
   });
 
@@ -382,23 +391,34 @@ async function renderSettings() {
 
   const newClubTypeSel = document.getElementById('new-club-type');
   const newClubNumInp = document.getElementById('new-club-number');
+  const newClubPreviewEl = document.getElementById('new-club-preview');
   const newClubModelInp = document.getElementById('new-club-model');
   const newClubCarryInp = document.getElementById('new-club-carry');
+
+  const refreshNewClubPreview = () => {
+    const label = formatClubDisplayName(state.newClub.type, state.newClub.number);
+    if (newClubPreviewEl) newClubPreviewEl.textContent = label || '-';
+  };
 
   newClubTypeSel.onchange = (e) => {
     const type = e.target.value;
     state.newClub.type = type;
     const info = CLUB_TYPE_MAP[type];
     if (info?.needsNumber) {
-      newClubNumInp.style.display = '';
+      newClubNumInp.disabled = false;
       newClubNumInp.placeholder = info.placeholder || '번호';
     } else {
-      newClubNumInp.style.display = 'none';
+      newClubNumInp.disabled = true;
+      newClubNumInp.placeholder = '-';
       newClubNumInp.value = '';
       state.newClub.number = '';
     }
+    refreshNewClubPreview();
   };
-  newClubNumInp.oninput = (e) => { state.newClub.number = e.target.value; };
+  newClubNumInp.oninput = (e) => {
+    state.newClub.number = e.target.value;
+    refreshNewClubPreview();
+  };
   newClubModelInp.oninput = (e) => { state.newClub.model = e.target.value; };
   newClubCarryInp.oninput = (e) => { state.newClub.carry = e.target.value; };
 
@@ -409,14 +429,19 @@ async function renderSettings() {
     const model = newClubModelInp.value.trim();
     const carry = newClubCarryInp.value.trim();
     if (!type) { showToast('클럽 종류를 선택해 주세요.'); return; }
+    if (info?.needsNumber && !number) {
+      showToast(info.unit === '도' ? '웨지 도수(예: 56, 60)를 입력해 주세요.' : '클럽 번호(예: 3, 5)를 입력해 주세요.');
+      return;
+    }
+    const displayName = formatClubDisplayName(type, number);
     const displayCode = formatClubDisplayCode(type, number);
     p.clubs.push({
       id: `club_${Date.now()}`,
       type,
       number,
       code: displayCode,
-      name: model || displayCode,
-      model: model || displayCode,
+      name: model || displayName,
+      model: model || displayName,
       carry: carry === '' ? '' : Number(carry),
       owned: true,
       inBag: true,

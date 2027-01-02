@@ -36,27 +36,44 @@ export const TEE_CODES = {
 
 export const TEE_ORDER = [1, 2, 3, 4, 5, 6, 7];
 
-// 클럽 종류 코드 (우드, 유틸, 아이언, 웨지는 번호/로프트 입력 가능)
+// 클럽 종류 코드
+// - W, U, I: 번호 입력 (예: 2번 우드, 3번 우드, 1번 아이언)
+// - WG: 로프트/도수 입력 (예: 56도, 60도)
+// - DR, PW, SW, AW, GW, LW, PT: 번호 입력 비활성
 export const CLUB_TYPES = [
-  { code: 'DR', label: '드라이버 (DR)', needsNumber: false, placeholder: '' },
-  { code: 'W',  label: '우드 (W)',      needsNumber: true,  placeholder: '번호' },
-  { code: 'U',  label: '유틸 (U)',      needsNumber: true,  placeholder: '번호' },
-  { code: 'I',  label: '아이언 (I)',    needsNumber: true,  placeholder: '번호' },
-  { code: 'WG', label: '웨지 (WG)',     needsNumber: true,  placeholder: '번호/도수' },
-  { code: 'SW', label: '샌드웨지 (SW)', needsNumber: false, placeholder: '' },
-  { code: 'AW', label: '어프로치 웨지 (AW)', needsNumber: false, placeholder: '' },
-  { code: 'GW', label: '갭웨지 (GW)',   needsNumber: false, placeholder: '' },
-  { code: 'LW', label: '로브웨지 (LW)', needsNumber: false, placeholder: '' },
-  { code: 'PT', label: '퍼터 (PT)',     needsNumber: false, placeholder: '' },
+  { code: 'DR', label: '드라이버 (DR)',      needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'W',  label: '우드 (W)',           needsNumber: true,  unit: '번', placeholder: '번호 (예: 3)' },
+  { code: 'U',  label: '유틸 (U)',           needsNumber: true,  unit: '번', placeholder: '번호 (예: 3)' },
+  { code: 'I',  label: '아이언 (I)',         needsNumber: true,  unit: '번', placeholder: '번호 (예: 5)' },
+  { code: 'WG', label: '웨지 (WG)',          needsNumber: true,  unit: '도', placeholder: '도수 (예: 56)' },
+  { code: 'PW', label: '피칭웨지 (PW)',      needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'SW', label: '샌드웨지 (SW)',      needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'AW', label: '어프로치 웨지 (AW)', needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'GW', label: '갭웨지 (GW)',        needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'LW', label: '로브웨지 (LW)',      needsNumber: false, unit: '',   placeholder: '' },
+  { code: 'PT', label: '퍼터 (PT)',          needsNumber: false, unit: '',   placeholder: '' },
 ];
 
 export const CLUB_TYPE_MAP = Object.fromEntries(CLUB_TYPES.map((t) => [t.code, t]));
 
+export function formatClubDisplayName(type, number = '') {
+  const t = String(type || '').trim().toUpperCase();
+  const rawNum = String(number ?? '').trim().replace(/번|도|°$/g, '').trim();
+  const info = CLUB_TYPE_MAP[t];
+  if (!info) return t;
+  if (info.needsNumber && rawNum) {
+    return `${rawNum}${info.unit} ${info.label.split(' ')[0]}`;
+  }
+  return info.label;
+}
+
 export function formatClubDisplayCode(type, number = '') {
   const t = String(type || '').trim().toUpperCase();
-  const n = String(number ?? '').trim();
+  const rawNum = String(number ?? '').trim().replace(/번|도|°$/g, '').trim();
   const info = CLUB_TYPE_MAP[t];
-  if (info?.needsNumber && n) return `${n}${t}`;
+  if (info?.needsNumber && rawNum) {
+    return info.unit === '도' ? `${rawNum}°` : `${rawNum}${t}`;
+  }
   return t;
 }
 
