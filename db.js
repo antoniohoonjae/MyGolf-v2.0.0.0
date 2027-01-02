@@ -106,6 +106,8 @@ export async function saveUserProfile(profile) {
     gender: ['M', 'F'].includes(rawGender) ? rawGender : '',
     clubs: Array.isArray(profile?.clubs) ? profile.clubs.map((c, idx) => ({
       id: c.id || `club_${idx + 1}`,
+      type: String(c.type ?? '').trim().toUpperCase(),
+      number: String(c.number ?? '').trim(),
       code: String(c.code ?? '').trim(),
       name: String(c.name ?? '').trim(),
       model: String(c.model ?? '').trim(),

@@ -1,4 +1,4 @@
-// MyGolf Tracker v2 - codes.js (숫자 티박스 코드 1~7 확정)
+// MyGolf Tracker v2 - codes.js (숫자 티박스 코드 1~7 확정 + 클럽 종류 코드)
 
 export const APP_VERSION = 'v2.0.0-skeleton';
 
@@ -35,6 +35,30 @@ export const TEE_CODES = {
 };
 
 export const TEE_ORDER = [1, 2, 3, 4, 5, 6, 7];
+
+// 클럽 종류 코드 (우드, 유틸, 아이언, 웨지는 번호/로프트 입력 가능)
+export const CLUB_TYPES = [
+  { code: 'DR', label: '드라이버 (DR)', needsNumber: false, placeholder: '' },
+  { code: 'W',  label: '우드 (W)',      needsNumber: true,  placeholder: '번호' },
+  { code: 'U',  label: '유틸 (U)',      needsNumber: true,  placeholder: '번호' },
+  { code: 'I',  label: '아이언 (I)',    needsNumber: true,  placeholder: '번호' },
+  { code: 'WG', label: '웨지 (WG)',     needsNumber: true,  placeholder: '번호/도수' },
+  { code: 'SW', label: '샌드웨지 (SW)', needsNumber: false, placeholder: '' },
+  { code: 'AW', label: '어프로치 웨지 (AW)', needsNumber: false, placeholder: '' },
+  { code: 'GW', label: '갭웨지 (GW)',   needsNumber: false, placeholder: '' },
+  { code: 'LW', label: '로브웨지 (LW)', needsNumber: false, placeholder: '' },
+  { code: 'PT', label: '퍼터 (PT)',     needsNumber: false, placeholder: '' },
+];
+
+export const CLUB_TYPE_MAP = Object.fromEntries(CLUB_TYPES.map((t) => [t.code, t]));
+
+export function formatClubDisplayCode(type, number = '') {
+  const t = String(type || '').trim().toUpperCase();
+  const n = String(number ?? '').trim();
+  const info = CLUB_TYPE_MAP[t];
+  if (info?.needsNumber && n) return `${n}${t}`;
+  return t;
+}
 
 // 티박스 성별 구분
 export const TEE_GENDER_CODES = {
