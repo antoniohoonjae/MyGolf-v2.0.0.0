@@ -4,7 +4,6 @@ import {
   TEE_ORDER,
   TEE_GENDER_CODES,
   COURSE_SEGMENT_CODES,
-  DEFAULT_BAG_CLUBS,
   normalizeTeeCode,
   normalizeGenderScope,
   makeTeeVariantKey,
@@ -34,12 +33,9 @@ function createDefaultProfile() {
   return {
     name: '',
     handicapGross: '',
-    defaultTeeCode: 3,
-    gender: 'M',
-    clubs: DEFAULT_BAG_CLUBS.map((c, idx) => ({
-      id: `club_${idx + 1}`,
-      ...c,
-    })),
+    defaultTeeCode: '',
+    gender: '',
+    clubs: [],
   };
 }
 
@@ -136,7 +132,13 @@ async function ensureProfileLoaded() {
     state.profile = {
       ...createDefaultProfile(),
       ...saved,
-      clubs: Array.isArray(saved.clubs) && saved.clubs.length
+      defaultTeeCode: (saved.defaultTeeCode === '' || saved.defaultTeeCode === null || saved.defaultTeeCode === undefined)
+        ? ''
+        : normalizeTeeCode(saved.defaultTeeCode),
+      gender: ['M', 'F'].includes(String(saved.gender ?? '').toUpperCase())
+        ? String(saved.gender).toUpperCase()
+        : '',
+      clubs: Array.isArray(saved.clubs)
         ? saved.clubs.map((c, idx) => ({
             id: c.id || `club_${idx + 1}`,
             code: c.code || '',
@@ -146,7 +148,7 @@ async function ensureProfileLoaded() {
             owned: c.owned !== undefined ? Boolean(c.owned) : true,
             inBag: c.owned === false ? false : Boolean(c.inBag),
           }))
-        : createDefaultProfile().clubs,
+        : [],
     };
   } else {
     state.profile = createDefaultProfile();
@@ -176,27 +178,33 @@ async function renderSettings() {
   const ownedCount = p.clubs.filter((c) => c.owned).length;
   const inBagCount = p.clubs.filter((c) => c.owned && c.inBag).length;
 
-  const teeOptionsHtml = TEE_ORDER.map((code) => {
-    const t = TEE_CODES[code];
-    return `<option value="${code}" ${Number(p.defaultTeeCode) === code ? 'selected' : ''}>${t.ko} (${t.label})</option>`;
-  }).join('');
+  const teeOptionsHtml = [
+    `<option value="" ${p.defaultTeeCode === '' ? 'selected' : ''}>선택 안 함</option>`,
+    ...TEE_ORDER.map((code) => {
+      const t = TEE_CODES[code];
+      const isSelected = p.defaultTeeCode !== '' && Number(p.defaultTeeCode) === code;
+      return `<option value="${code}" ${isSelected ? 'selected' : ''}>${t.ko} (${t.label})</option>`;
+    }),
+  ].join('');
 
-  const clubsHtml = p.clubs.map((club, idx) => `
-    <div class="bag-club-row" data-club-id="${escapeHtml(club.id)}">
-      <label class="bag-flag-label" title="보유 여부">
-        <input type="checkbox" class="club-owned-chk" data-idx="${idx}" ${club.owned ? 'checked' : ''} />
-        <span>보유</span>
-      </label>
-      <label class="bag-flag-label" title="이번 라운드 가방에 챙긴 클럽">
-        <input type="checkbox" class="club-bag-chk" data-idx="${idx}" ${club.owned && club.inBag ? 'checked' : ''} ${!club.owned ? 'disabled' : ''} />
-        <span>가방</span>
-      </label>
-      <input type="text" class="mini-input club-code-input" data-idx="${idx}" value="${escapeHtml(club.code)}" placeholder="코드" style="width:54px;" />
-      <input type="text" class="input club-model-input" data-idx="${idx}" value="${escapeHtml(club.model || club.name)}" placeholder="모델명 (예: Ping G430)" style="flex:1;min-width:0;" />
-      <input type="number" inputmode="numeric" class="mini-input club-carry-input" data-idx="${idx}" value="${club.carry === '' ? '' : Number(club.carry)}" placeholder="m" style="width:62px;" />
-      <button type="button" class="btn-outline club-remove-btn" data-idx="${idx}" aria-label="클럽 삭제">×</button>
-    </div>
-  `).join('');
+  const clubsHtml = p.clubs.length
+    ? p.clubs.map((club, idx) => `
+      <div class="bag-club-row" data-club-id="${escapeHtml(club.id)}">
+        <label class="bag-flag-label" title="보유 여부">
+          <input type="checkbox" class="club-owned-chk" data-idx="${idx}" ${club.owned ? 'checked' : ''} />
+          <span>보유</span>
+        </label>
+        <label class="bag-flag-label" title="이번 라운드 가방에 챙긴 클럽">
+          <input type="checkbox" class="club-bag-chk" data-idx="${idx}" ${club.owned && club.inBag ? 'checked' : ''} ${!club.owned ? 'disabled' : ''} />
+          <span>가방</span>
+        </label>
+        <input type="text" class="mini-input club-code-input" data-idx="${idx}" value="${escapeHtml(club.code)}" placeholder="코드" style="width:54px;" />
+        <input type="text" class="input club-model-input" data-idx="${idx}" value="${escapeHtml(club.model || club.name)}" placeholder="모델명" style="flex:1;min-width:0;" />
+        <input type="number" inputmode="numeric" class="mini-input club-carry-input" data-idx="${idx}" value="${club.carry === '' ? '' : Number(club.carry)}" placeholder="m" style="width:62px;" />
+        <button type="button" class="btn-outline club-remove-btn" data-idx="${idx}" aria-label="클럽 삭제">×</button>
+      </div>
+    `).join('')
+    : `<p class="card-desc" style="padding:8px 0;">등록된 클럽이 없습니다. 아래에서 클럽을 추가하세요.</p>`;
 
   main.innerHTML = `
     <div class="seg-tabs">
@@ -215,7 +223,7 @@ async function renderSettings() {
         </div>
         <div>
           <label class="field-label" for="profile-handicap">핸디캡 (총타수 기준)</label>
-          <input id="profile-handicap" class="input" type="number" inputmode="numeric" value="${p.handicapGross === '' ? '' : Number(p.handicapGross)}" placeholder="예: 100" />
+          <input id="profile-handicap" class="input" type="number" inputmode="numeric" value="${p.handicapGross === '' ? '' : Number(p.handicapGross)}" placeholder="" />
         </div>
       </div>
       <div class="row-2">
@@ -226,6 +234,7 @@ async function renderSettings() {
         <div>
           <label class="field-label" for="profile-gender">성별</label>
           <select id="profile-gender" class="select">
+            <option value="" ${p.gender === '' ? 'selected' : ''}>선택 안 함</option>
             <option value="M" ${p.gender === 'M' ? 'selected' : ''}>남성 (M)</option>
             <option value="F" ${p.gender === 'F' ? 'selected' : ''}>여성 (F)</option>
           </select>
@@ -242,8 +251,8 @@ async function renderSettings() {
       <p class="card-desc">보유한 클럽을 관리하고, 이번 라운드에 챙겨 나온(가방) 클럽을 체크하세요.</p>
       <div class="bag-club-list" id="bag-club-list">${clubsHtml}</div>
       <div class="bag-add-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
-        <input id="new-club-code" class="mini-input" type="text" placeholder="코드(예: 4U)" value="${escapeHtml(state.newClub.code)}" style="width:68px;" />
-        <input id="new-club-model" class="input" type="text" placeholder="모델명 (예: Ping G430 4U)" value="${escapeHtml(state.newClub.model)}" style="flex:1;min-width:120px;" />
+        <input id="new-club-code" class="mini-input" type="text" placeholder="코드" value="${escapeHtml(state.newClub.code)}" style="width:68px;" />
+        <input id="new-club-model" class="input" type="text" placeholder="모델명" value="${escapeHtml(state.newClub.model)}" style="flex:1;min-width:120px;" />
         <input id="new-club-carry" class="mini-input" type="number" inputmode="numeric" placeholder="거리(m)" value="${escapeHtml(state.newClub.carry)}" style="width:76px;" />
         <button type="button" class="btn-outline" id="btn-add-club">+ 추가</button>
       </div>
@@ -258,8 +267,10 @@ async function renderSettings() {
   const syncProfileInputs = () => {
     p.name = document.getElementById('profile-name').value;
     p.handicapGross = document.getElementById('profile-handicap').value;
-    p.defaultTeeCode = normalizeTeeCode(document.getElementById('profile-default-tee').value);
-    p.gender = document.getElementById('profile-gender').value === 'F' ? 'F' : 'M';
+    const teeVal = document.getElementById('profile-default-tee').value;
+    p.defaultTeeCode = teeVal === '' ? '' : normalizeTeeCode(teeVal);
+    const genderVal = document.getElementById('profile-gender').value;
+    p.gender = (genderVal === 'M' || genderVal === 'F') ? genderVal : '';
   };
 
   const updateBagBadge = () => {

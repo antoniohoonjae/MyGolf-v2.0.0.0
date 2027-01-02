@@ -94,14 +94,16 @@ export async function getUserProfile() {
 export async function saveUserProfile(profile) {
   const db = await openDB();
   const now = new Date().toISOString();
+  const rawTee = profile?.defaultTeeCode;
+  const rawGender = String(profile?.gender ?? '').trim().toUpperCase();
   const record = {
     id: 'me',
     name: String(profile?.name ?? '').trim(),
     handicapGross: normalizeNumberOrEmpty(profile?.handicapGross),
-    defaultTeeCode: normalizeTeeCodeNum(profile?.defaultTeeCode ?? 3),
-    gender: ['M', 'F'].includes(String(profile?.gender ?? '').toUpperCase())
-      ? String(profile.gender).toUpperCase()
-      : 'M',
+    defaultTeeCode: (rawTee === '' || rawTee === null || rawTee === undefined)
+      ? ''
+      : normalizeTeeCodeNum(rawTee),
+    gender: ['M', 'F'].includes(rawGender) ? rawGender : '',
     clubs: Array.isArray(profile?.clubs) ? profile.clubs.map((c, idx) => ({
       id: c.id || `club_${idx + 1}`,
       code: String(c.code ?? '').trim(),

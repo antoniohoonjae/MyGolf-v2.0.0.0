@@ -61,24 +61,8 @@ export const SHOT_LOG_MODES = {
   simple: '간단 입력',
 };
 
-// 기본 클럽 카탈로그 (보유/가방 설정용)
-export const DEFAULT_BAG_CLUBS = [
-  { code: 'DR',  name: '드라이버',     model: 'Ping G430',    carry: 210, owned: true,  inBag: true },
-  { code: '3W',  name: '3번 우드',      model: 'Ping G430 3W', carry: 190, owned: true,  inBag: true },
-  { code: '3U',  name: '3번 유틸리티',  model: '3U',           carry: 175, owned: true,  inBag: true },
-  { code: '5U',  name: '5번 유틸리티',  model: '5U',           carry: 160, owned: true,  inBag: false },
-  { code: '6U',  name: '6번 유틸리티',  model: 'Ping G440',    carry: 115, owned: true,  inBag: true },
-  { code: '5I',  name: '5번 아이언',    model: '5I',           carry: 150, owned: true,  inBag: false },
-  { code: '6I',  name: '6번 아이언',    model: '6I',           carry: 140, owned: true,  inBag: false },
-  { code: '7I',  name: '7번 아이언',    model: '7I',           carry: 130, owned: true,  inBag: true },
-  { code: '8I',  name: '8번 아이언',    model: '8I',           carry: 120, owned: true,  inBag: true },
-  { code: '9I',  name: '9번 아이언',    model: '9I',           carry: 110, owned: true,  inBag: true },
-  { code: 'PW',  name: '피칭 웨지',     model: 'PW',           carry: 100, owned: true,  inBag: true },
-  { code: '52W', name: '52도 웨지',     model: 'Vokey 2025',   carry: 90,  owned: true,  inBag: true },
-  { code: '56W', name: '56도 웨지',     model: 'Vokey 2024',   carry: 80,  owned: true,  inBag: true },
-  { code: '60W', name: '60도 웨지',     model: 'Vokey 2025',   carry: 70,  owned: true,  inBag: false },
-  { code: 'PT',  name: '퍼터',          model: 'L.A.B DF3',    carry: 0,   owned: true,  inBag: true },
-];
+// 기본 클럽 카탈로그 (초기값 비움 — 사용자가 직접 추가)
+export const DEFAULT_BAG_CLUBS = [];
 
 export function normalizeTeeCode(teeCode) {
   if (typeof teeCode === 'number') {
